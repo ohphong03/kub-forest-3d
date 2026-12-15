@@ -1,0 +1,2101 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Starlight Forest 3D - ธารลอด & น้ำตกไตรตรึงษ์ (KUB Chain)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: 'Prompt', sans-serif;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050f0b;
+      touch-action: none;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    .glass-hud {
+      background: rgba(7, 20, 15, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(110, 231, 183, 0.24);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+    .glass-btn {
+      background: linear-gradient(180deg, rgba(16, 78, 43, 0.9) 0%, rgba(9, 44, 24, 0.95) 100%);
+      border: 1px solid rgba(74, 222, 128, 0.45);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      transition: transform 0.1s ease;
+    }
+    .glass-btn:active {
+      transform: scale(0.95);
+    }
+    .sword-btn {
+      background: radial-gradient(circle at 30% 30%, #fef9c3, #facc15 65%, #a16207 100%);
+      border: 2px solid #fef08a;
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.6), inset 0 2px 6px rgba(255,255,255,0.7);
+      transition: transform 0.1s ease;
+    }
+    .sword-btn:active {
+      transform: scale(0.92);
+    }
+    .jump-btn {
+      background: radial-gradient(circle at 30% 30%, #a7f3d0, #10b981 70%, #065f46 100%);
+      border: 2px solid #d1fae5;
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.5);
+      transition: transform 0.1s ease;
+    }
+    .jump-btn:active {
+      transform: scale(0.92);
+    }
+    @keyframes pulseWarn {
+      0%, 100% { transform: translateX(-50%) scale(1); }
+      50% { transform: translateX(-50%) scale(1.04); }
+    }
+    .warn-anim {
+      animation: pulseWarn 0.65s infinite ease-in-out;
+    }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-thumb { background: rgba(52, 211, 153, 0.45); border-radius: 999px; }
+  </style>
+</head>
+<body class="text-emerald-50">
+
+  <!-- 3D WebGL Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Top HUD -->
+  <div class="fixed top-2 left-2 right-2 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <div id="hudStage" class="glass-hud px-3 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-emerald-300">
+        ฉาก 1/3: ป่าสู่ถ้ำธารลอดน้อย
+      </div>
+      <div id="hudStars" class="glass-hud px-3 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-amber-300">
+        ⭐ 0/6 | 🪙 50 KUB
+      </div>
+      <div id="hudSword" class="glass-hud px-3 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-yellow-200">
+        ⚔️ ดาบแสง: พร้อมใช้
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button onclick="openModal('shop')" class="glass-btn px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-emerald-50">
+        🛒 ร้านค้า
+      </button>
+      <button onclick="openModal('skin')" class="glass-btn px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-emerald-50">
+        🎭 สกิน
+      </button>
+      <button onclick="openModal('wallet')" id="btnWalletTop" class="glass-btn px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-amber-200">
+        👛 KUB Wallet
+      </button>
+    </div>
+  </div>
+
+  <!-- Stage Objective Hint -->
+  <div class="fixed top-14 sm:top-12 left-3 z-10 pointer-events-none">
+    <div class="glass-hud px-3 py-1 rounded-xl text-[11px] sm:text-xs text-emerald-100/90 max-w-[275px] sm:max-w-md">
+      <span id="stageHintText">เดินตามเส้นทางดินขึ้นเนินลอดถ้ำธารลอดน้อย เก็บดาว 6 ดวงตามโคนไม้และกอเฟิร์น</span>
+    </div>
+  </div>
+
+  <!-- 3-Second Enemy Spawn Warning Banner -->
+  <div id="enemyWarningBanner" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-30 warn-anim pointer-events-none w-[92%] max-w-md">
+    <div class="bg-red-950/90 border-2 border-red-400 text-red-100 px-4 py-2 rounded-2xl shadow-2xl text-center backdrop-blur-md">
+      <div id="enemyWarningText" class="text-sm sm:text-base font-bold tracking-wide">
+        ⚠️ คำเตือน: ศัตรูกำลังจะโผล่ใน 3.0 วินาที!
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastBox" class="hidden fixed bottom-36 left-1/2 -translate-x-1/2 z-40 pointer-events-none">
+    <div id="toastText" class="bg-emerald-950/95 border border-emerald-400 text-emerald-100 px-4 py-2 rounded-full text-xs sm:text-sm font-medium shadow-xl">
+    </div>
+  </div>
+
+  <!-- Desktop Control Legend -->
+  <div class="fixed top-14 right-3 z-10 pointer-events-none hidden sm:block">
+    <div class="glass-hud px-2.5 py-1 rounded-lg text-[11px] text-emerald-200/80">
+      ลากหน้าจอเพื่อหมุนมุมกล้อง • WASD/ลูกศร เดิน • Space ดาบแสง • E กระโดด
+    </div>
+  </div>
+
+  <!-- Mobile & Touch Controls -->
+  <div class="fixed bottom-4 left-4 right-4 z-20 flex items-end justify-between pointer-events-none">
+    <!-- Virtual Joystick -->
+    <div id="joystickZone" class="pointer-events-auto relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-emerald-950/50 border-2 border-emerald-400/40 backdrop-blur-md flex items-center justify-center shadow-xl">
+      <div class="w-12 h-12 rounded-full border border-emerald-300/25"></div>
+      <div id="joystickKnob" class="absolute w-12 h-12 rounded-full bg-gradient-to-b from-emerald-300 to-emerald-600 border-2 border-white/85 shadow-lg pointer-events-none" style="transform: translate(0px, 0px);"></div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="pointer-events-auto flex items-center gap-3">
+      <button id="btnJump" class="jump-btn w-14 h-14 sm:w-16 sm:h-16 rounded-full flex flex-col items-center justify-center text-emerald-950 font-bold text-xs sm:text-sm">
+        <span class="text-base leading-none">⬆️</span>
+        <span>กระโดด</span>
+      </button>
+      <button id="btnSlash" class="sword-btn w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center text-amber-950 font-extrabold text-xs sm:text-sm">
+        <span class="text-xl leading-none">⚔️</span>
+        <span>ดาบแสง</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Start Intro Modal -->
+  <div id="startOverlay" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-gradient-to-b from-emerald-950 to-slate-950 border border-emerald-400/50 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl">
+      <div class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-semibold mb-2">
+        KUB Chain Realistic 3D WebGL
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-bold text-white mb-2">
+        ป่าธารลอด & น้ำตกไตรตรึงษ์ 3D
+      </h1>
+      <p class="text-xs sm:text-sm text-emerald-100/85 mb-4 leading-relaxed">
+        ผจญภัยบนเส้นทางป่าขึ้นเนินเขา ลอดโถงถ้ำหินปูนและสายน้ำตก 3 ฉาก:
+        <br><strong class="text-amber-300">1. ถ้ำธารลอดน้อย • 2. ถ้ำธารลอดใหญ่ • 3. น้ำตกไตรตรึงษ์</strong>
+      </p>
+      <div class="bg-black/45 rounded-2xl p-3 text-left text-xs text-emerald-200/90 space-y-1.5 mb-5 border border-emerald-500/25">
+        <div>✨ <strong>ดาวซ่อนพร้อมแสงนำทาง:</strong> ซ่อนตามโคนไม้ กอเฟิร์น และท่อนไม้ล้ม เข้าใกล้จะมีลำแสงชี้ทาง</div>
+        <div>⚠️ <strong>ศัตรูโผล่ตามเวลา:</strong> มีวงแหวนสีแดงและดวงตาเตือนล่วงหน้า 3 วินาที โดนชนดาวหล่นเก็บคืนได้</div>
+        <div>⚔️ <strong>ดาบแสง 120 วินาที:</strong> ฟันศัตรูและสร้างเกราะพลังงาน พร้อมระบบกระเป๋า KUB Chain</div>
+      </div>
+      <button onclick="startGame()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-bold text-base shadow-lg shadow-emerald-500/30 transition transform active:scale-95">
+        เข้าสู่ป่า 3D ทันที
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Drawer (Shop / Skins / KUB Wallet) -->
+  <div id="modalBackdrop" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-950/95 border border-emerald-400/45 rounded-3xl max-w-md w-full p-5 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-emerald-500/20 pb-3 mb-4">
+        <h2 id="modalTitle" class="text-lg font-bold text-emerald-300">เมนู</h2>
+        <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm font-bold">✕</button>
+      </div>
+      <div id="modalBody" class="space-y-3 text-sm"></div>
+    </div>
+  </div>
+
+<script>
+/**
+ * ============================================================================
+ * STARLIGHT FOREST 3D - REALISTIC PBR & PROCEDURAL TEXTURES EDITION
+ * Landmarks:
+ *   1. ถ้ำธารลอดน้อย (Tham Than Lot Noi Natural Limestone Tunnel & Forest Stream)
+ *   2. ถ้ำธารลอดใหญ่ (Tham Than Lot Yai Towering Karst Cavern & Glowing Crystals)
+ *   3. น้ำตกไตรตรึงษ์ (Trai Trueng 3-Tiered Cascading Waterfall & Emerald Pools)
+ * ============================================================================
+ */
+
+const STATE = {
+  started: false,
+  stageIndex: 0,
+  coins: 50,
+  swordUnlocked: true,
+  swordTimer: 0,
+  slashCooldown: 0,
+  slashAnim: 0,
+  skin: 'explorer',
+  ownedSkins: ['explorer'],
+  walletAddress: null,
+  walletMode: 'disconnected',
+  chainId: null,
+  txHistory: [],
+  elapsedStageTime: 0,
+  cameraYaw: 0,
+  cameraPitch: 0.34,
+  cameraDist: 10.2,
+  shakeIntensity: 0,
+  portalOpen: false
+};
+
+const SKINS = {
+  explorer: {
+    id: 'explorer',
+    name: 'นักผจญภัยป่าตะวันตก',
+    desc: 'ชุดเดินป่าคล่องตัว พร้อมผ้าคลุมเขียวมรกต',
+    price: 0,
+    bodyColor: 0x0284c7,
+    capeColor: 0x059669,
+    visorColor: 0xfef08a
+  },
+  knight: {
+    id: 'knight',
+    name: 'อัศวินแสงไตรตรึงษ์',
+    desc: 'เกราะทองคำเรืองแสงแห่งสายน้ำตกศักดิ์สิทธิ์',
+    price: 40,
+    bodyColor: 0xd97706,
+    capeColor: 0xb91c1c,
+    visorColor: 0xffffff
+  },
+  ninja: {
+    id: 'ninja',
+    name: 'เงาจันทรา KUB Cyber',
+    desc: 'ชุดนินจานีออนม่วง-ฟ้า เพิ่มความเร็วเดิน +12%',
+    price: 65,
+    bodyColor: 0x4f46e5,
+    capeColor: 0x9333ea,
+    visorColor: 0x38bdf8
+  }
+};
+
+const STAGE_CONFIGS = [
+  {
+    name: 'ฉาก 1/3: ป่าสู่ถ้ำธารลอดน้อย',
+    hint: 'เดินขึ้นเนินตามเส้นทางดิน ลอดซุ้มถ้ำธารลอดน้อย เก็บดาว 6 ดวงที่ซ่อนตามโคนไม้และกอเฟิร์น',
+    skyTop: '#0d2b22',
+    skyHorizon: '#2b5945',
+    fogColor: 0x1b3d30,
+    fogDensity: 0.016,
+    groundTint: 0x3b633c,
+    pathTint: 0x8a6440,
+    sunColor: 0xfff1c9,
+    sunIntensity: 1.55,
+    terrainType: 'than_lot_noi',
+    enemies: [
+      { type: 'orc', label: 'ออร์กผู้เฝ้าถ้ำธารลอด', spawnDelay: 6.0, speed: 4.2, hp: 2, color: 0x3f6212 }
+    ]
+  },
+  {
+    name: 'ฉาก 2/3: ถ้ำธารลอดใหญ่',
+    hint: 'ไต่ทางลาดหินปูนผ่านโถงถ้ำธารลอดใหญ่ ระวังวิญญาณผู้พิทักษ์โผล่ตามเวลา',
+    skyTop: '#091929',
+    skyHorizon: '#1d3f5e',
+    fogColor: 0x112a40,
+    fogDensity: 0.018,
+    groundTint: 0x344959,
+    pathTint: 0x64748b,
+    sunColor: 0xbae6fd,
+    sunIntensity: 1.35,
+    terrainType: 'than_lot_yai',
+    enemies: [
+      { type: 'ghost', label: 'วิญญาณถ้ำธารลอดใหญ่', spawnDelay: 6.5, speed: 4.9, hp: 2, color: 0x6366f1 }
+    ]
+  },
+  {
+    name: 'ฉาก 3/3: น้ำตกไตรตรึงษ์',
+    hint: 'พิชิตเส้นทางขึ้นเนินน้ำตกไตรตรึงษ์ 3 ชั้น เก็บดาวครบเพื่อเปิดประตูแสง',
+    skyTop: '#14291b',
+    skyHorizon: '#385e42',
+    fogColor: 0x223d2b,
+    fogDensity: 0.015,
+    groundTint: 0x39633d,
+    pathTint: 0x8c6b45,
+    sunColor: 0xfef3c7,
+    sunIntensity: 1.65,
+    terrainType: 'trai_trueng',
+    enemies: [
+      { type: 'golem', label: 'โกเลมศิลาไตรตรึงษ์', spawnDelay: 5.5, speed: 3.6, hp: 3, color: 0x57534e },
+      { type: 'ghost', label: 'ภูตสายน้ำตก', spawnDelay: 12.0, speed: 4.8, hp: 2, color: 0x0ea5e9 }
+    ]
+  }
+];
+
+// ============================================================================
+// PROCEDURAL PBR TEXTURES (ALBEDO + BUMP MAPS FOR REALISTIC SURFACES)
+// ============================================================================
+function createProceduralTextures() {
+  // 1. Mossy Limestone Karst Texture + Bump Map
+  const rockCanvas = document.createElement('canvas');
+  rockCanvas.width = 256;
+  rockCanvas.height = 256;
+  const rCtx = rockCanvas.getContext('2d');
+  rCtx.fillStyle = '#57534e';
+  rCtx.fillRect(0, 0, 256, 256);
+
+  const rockBumpCanvas = document.createElement('canvas');
+  rockBumpCanvas.width = 256;
+  rockBumpCanvas.height = 256;
+  const rbCtx = rockBumpCanvas.getContext('2d');
+  rbCtx.fillStyle = '#808080';
+  rbCtx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 650; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const r = 3 + Math.random() * 18;
+    const shade = Math.floor(55 + Math.random() * 65);
+    rCtx.fillStyle = `rgba(${shade}, ${shade - 3}, ${shade - 6}, 0.35)`;
+    rCtx.beginPath();
+    rCtx.arc(x, y, r, 0, Math.PI * 2);
+    rCtx.fill();
+
+    const bVal = Math.floor(40 + Math.random() * 180);
+    rbCtx.fillStyle = `rgba(${bVal}, ${bVal}, ${bVal}, 0.4)`;
+    rbCtx.beginPath();
+    rbCtx.arc(x, y, r * 0.85, 0, Math.PI * 2);
+    rbCtx.fill();
+  }
+  // Add damp green moss patches on limestone
+  for (let m = 0; m < 120; m++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const r = 4 + Math.random() * 14;
+    rCtx.fillStyle = `rgba(34, 85, 45, ${0.22 + Math.random() * 0.25})`;
+    rCtx.beginPath();
+    rCtx.arc(x, y, r, 0, Math.PI * 2);
+    rCtx.fill();
+  }
+  // Cracks & strata lines
+  rCtx.strokeStyle = 'rgba(28, 25, 23, 0.45)';
+  rbCtx.strokeStyle = 'rgba(15, 15, 15, 0.7)';
+  for (let c = 0; c < 28; c++) {
+    const y = Math.random() * 256;
+    rCtx.lineWidth = 1 + Math.random() * 2;
+    rCtx.beginPath();
+    rCtx.moveTo(0, y);
+    rCtx.lineTo(256, y + (Math.random() - 0.5) * 24);
+    rCtx.stroke();
+
+    rbCtx.lineWidth = 2;
+    rbCtx.beginPath();
+    rbCtx.moveTo(0, y);
+    rbCtx.lineTo(256, y + (Math.random() - 0.5) * 24);
+    rbCtx.stroke();
+  }
+
+  const rockMap = new THREE.CanvasTexture(rockCanvas);
+  rockMap.wrapS = rockMap.wrapT = THREE.RepeatWrapping;
+  rockMap.repeat.set(2, 2);
+
+  const rockBump = new THREE.CanvasTexture(rockBumpCanvas);
+  rockBump.wrapS = rockBump.wrapT = THREE.RepeatWrapping;
+  rockBump.repeat.set(2, 2);
+
+  // 2. Tree Bark Albedo + Bump Map
+  const barkCanvas = document.createElement('canvas');
+  barkCanvas.width = 128;
+  barkCanvas.height = 256;
+  const bCtx = barkCanvas.getContext('2d');
+  bCtx.fillStyle = '#452c1a';
+  bCtx.fillRect(0, 0, 128, 256);
+
+  const barkBumpCanvas = document.createElement('canvas');
+  barkBumpCanvas.width = 128;
+  barkBumpCanvas.height = 256;
+  const bbCtx = barkBumpCanvas.getContext('2d');
+  bbCtx.fillStyle = '#777777';
+  bbCtx.fillRect(0, 0, 128, 256);
+
+  for (let i = 0; i < 220; i++) {
+    const x = Math.random() * 128;
+    const y = Math.random() * 256;
+    const h = 18 + Math.random() * 48;
+    bCtx.fillStyle = i % 2 === 0 ? 'rgba(30, 18, 10, 0.55)' : 'rgba(92, 62, 38, 0.45)';
+    bCtx.fillRect(x, y, 2 + Math.random() * 3, h);
+    bbCtx.fillStyle = i % 2 === 0 ? 'rgba(20, 20, 20, 0.7)' : 'rgba(220, 220, 220, 0.5)';
+    bbCtx.fillRect(x, y, 2 + Math.random() * 3, h);
+  }
+  const barkMap = new THREE.CanvasTexture(barkCanvas);
+  barkMap.wrapS = barkMap.wrapT = THREE.RepeatWrapping;
+  const barkBump = new THREE.CanvasTexture(barkBumpCanvas);
+  barkBump.wrapS = barkBump.wrapT = THREE.RepeatWrapping;
+
+  // 3. Forest Ground Soil & Grass Bump Map
+  const groundBumpCanvas = document.createElement('canvas');
+  groundBumpCanvas.width = 256;
+  groundBumpCanvas.height = 256;
+  const gbCtx = groundBumpCanvas.getContext('2d');
+  gbCtx.fillStyle = '#808080';
+  gbCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1800; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const v = Math.floor(60 + Math.random() * 135);
+    gbCtx.fillStyle = `rgb(${v},${v},${v})`;
+    gbCtx.fillRect(x, y, 2, 2);
+  }
+  const groundBump = new THREE.CanvasTexture(groundBumpCanvas);
+  groundBump.wrapS = groundBump.wrapT = THREE.RepeatWrapping;
+  groundBump.repeat.set(18, 18);
+
+  // 4. Cascading Waterfall Texture (Scrolling UV)
+  const waterCanvas = document.createElement('canvas');
+  waterCanvas.width = 128;
+  waterCanvas.height = 256;
+  const wCtx = waterCanvas.getContext('2d');
+  const wGrad = wCtx.createLinearGradient(0, 0, 128, 0);
+  wGrad.addColorStop(0, 'rgba(56, 189, 248, 0.72)');
+  wGrad.addColorStop(0.5, 'rgba(186, 230, 253, 0.88)');
+  wGrad.addColorStop(1, 'rgba(56, 189, 248, 0.72)');
+  wCtx.fillStyle = wGrad;
+  wCtx.fillRect(0, 0, 128, 256);
+
+  for (let s = 0; s < 160; s++) {
+    const x = Math.random() * 128;
+    const y = Math.random() * 256;
+    const len = 14 + Math.random() * 38;
+    wCtx.fillStyle = `rgba(255, 255, 255, ${0.25 + Math.random() * 0.55})`;
+    wCtx.fillRect(x, y, 2 + Math.random() * 2.5, len);
+  }
+  const waterTex = new THREE.CanvasTexture(waterCanvas);
+  waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping;
+
+  return { rockMap, rockBump, barkMap, barkBump, groundBump, waterTex };
+}
+
+// ============================================================================
+// THREE.JS RENDERER, CINEMATIC TONE MAPPING & LIGHTING
+// ============================================================================
+const canvas = document.getElementById('gameCanvas');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance'
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.outputEncoding = THREE.sRGBEncoding;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 165);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const TEX = createProceduralTextures();
+
+const hemiLight = new THREE.HemisphereLight(0xd1fae5, 0x16291d, 0.85);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xfff1c9, 1.55);
+dirLight.position.set(24, 42, 18);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.width = 1024;
+dirLight.shadow.mapSize.height = 1024;
+dirLight.shadow.bias = -0.0005;
+dirLight.shadow.camera.near = 2;
+dirLight.shadow.camera.far = 105;
+const dCam = 36;
+dirLight.shadow.camera.left = -dCam;
+dirLight.shadow.camera.right = dCam;
+dirLight.shadow.camera.top = dCam;
+dirLight.shadow.camera.bottom = -dCam;
+scene.add(dirLight);
+
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+let terrainMesh = null;
+let animatedWaters = [];
+let waterfallMists = [];
+let starObjects = [];
+let enemyObjects = [];
+let portalGroup = null;
+let guideBeamMesh = null;
+let skyDomeMesh = null;
+
+// Capped Particle Pool (Max 80 particles for smooth 60fps on mobile)
+const MAX_PARTICLES = 80;
+const particlePool = [];
+const particleGeo = new THREE.SphereGeometry(0.13, 6, 6);
+for (let i = 0; i < MAX_PARTICLES; i++) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0 });
+  const mesh = new THREE.Mesh(particleGeo, mat);
+  mesh.visible = false;
+  scene.add(mesh);
+  particlePool.push({ mesh, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5 });
+}
+
+function spawnParticles(pos, colorHex, count = 10, speed = 4.5) {
+  let spawned = 0;
+  for (let i = 0; i < MAX_PARTICLES && spawned < count; i++) {
+    const p = particlePool[i];
+    if (!p.active) {
+      p.active = true;
+      p.mesh.visible = true;
+      p.mesh.position.copy(pos);
+      p.mesh.material.color.setHex(colorHex);
+      p.mesh.material.opacity = 1;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI * 0.65;
+      const spd = (0.4 + Math.random() * 0.8) * speed;
+      p.vx = Math.sin(theta) * Math.cos(phi) * spd;
+      p.vy = Math.abs(Math.sin(phi)) * spd + 1.8;
+      p.vz = Math.cos(theta) * Math.cos(phi) * spd;
+      p.life = 0.45 + Math.random() * 0.25;
+      p.maxLife = p.life;
+      spawned++;
+    }
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = 0; i < MAX_PARTICLES; i++) {
+    const p = particlePool[i];
+    if (!p.active) continue;
+    p.life -= dt;
+    if (p.life <= 0) {
+      p.active = false;
+      p.mesh.visible = false;
+      continue;
+    }
+    p.vy -= 9.5 * dt;
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.y += p.vy * dt;
+    p.mesh.position.z += p.vz * dt;
+    p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
+  }
+}
+
+// ============================================================================
+// REALISTIC SKY DOME WITH GRADIENT ATMOSPHERE
+// ============================================================================
+function buildSkyDome(topHex, horizonHex) {
+  if (skyDomeMesh) scene.remove(skyDomeMesh);
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, topHex);
+  g.addColorStop(0.55, horizonHex);
+  g.addColorStop(1, horizonHex);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 256);
+
+  const tex = new THREE.CanvasTexture(c);
+  const geo = new THREE.SphereGeometry(140, 24, 16);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false });
+  skyDomeMesh = new THREE.Mesh(geo, mat);
+  scene.add(skyDomeMesh);
+}
+
+// ============================================================================
+// 3D ELEVATION TERRAIN (UPHILL CLIMBS, SLOPES & WINDING FOREST TRAIL)
+// ============================================================================
+function getTrailCenterX(z) {
+  return Math.sin(z * 0.105) * 6.8 + Math.cos(z * 0.048) * 2.4;
+}
+
+function getTerrainHeight(x, z) {
+  const stage = STAGE_CONFIGS[STATE.stageIndex];
+  const trailX = getTrailCenterX(z);
+  const distFromTrail = Math.abs(x - trailX);
+
+  const progress = THREE.MathUtils.clamp((32 - z) / 66, 0, 1);
+  let baseSlope = progress * 5.4;
+  const hillWave = Math.sin(z * 0.16) * 1.4 + Math.cos(z * 0.08) * 1.1;
+
+  if (stage.terrainType === 'than_lot_yai') {
+    baseSlope = progress * 6.2 + Math.sin(z * 0.19) * 1.55;
+  } else if (stage.terrainType === 'trai_trueng') {
+    const tierStep = Math.floor(progress * 3.1) * 1.75;
+    baseSlope = progress * 4.5 + tierStep + Math.sin(z * 0.17) * 0.85;
+  }
+
+  let h = baseSlope + hillWave;
+  const trailBlend = THREE.MathUtils.smoothstep(distFromTrail, 1.9, 5.6);
+  const sideMound = (Math.sin(x * 0.19) * Math.cos(z * 0.19) * 2.6) + Math.max(0, (distFromTrail - 5.5) * 0.42);
+  h += sideMound * trailBlend;
+
+  // River / waterfall basin channel beside the trail
+  const streamDist = Math.abs(x - (trailX + 10.5));
+  if (streamDist < 3.8) {
+    h -= (1 - streamDist / 3.8) * 1.65;
+  }
+
+  return h;
+}
+
+function buildTerrainMesh() {
+  const stage = STAGE_CONFIGS[STATE.stageIndex];
+  const size = 86;
+  const segs = window.innerWidth < 640 ? 72 : 96;
+  const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+  geo.rotateX(-Math.PI / 2);
+
+  const posAttr = geo.attributes.position;
+  const colors = [];
+  const cGround = new THREE.Color(stage.groundTint);
+  const cPath = new THREE.Color(stage.pathTint);
+  const cStoneEdge = new THREE.Color(0x57534e);
+  const cHill = new THREE.Color(stage.groundTint).multiplyScalar(0.68);
+  const cStreamBed = new THREE.Color(0x13333d);
+
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    const z = posAttr.getZ(i);
+    const y = getTerrainHeight(x, z);
+    posAttr.setY(i, y);
+
+    const trailX = getTrailCenterX(z);
+    const distTrail = Math.abs(x - trailX);
+    const streamDist = Math.abs(x - (trailX + 10.5));
+
+    const vColor = cGround.clone();
+    if (distTrail < 2.25) {
+      vColor.lerp(cPath, 0.92);
+    } else if (distTrail < 3.1) {
+      // Natural pebble/stone border along the trail for clear visibility
+      const t = 1 - (distTrail - 2.25) / 0.85;
+      vColor.lerp(cStoneEdge, t * 0.72);
+    } else if (streamDist < 3.1) {
+      vColor.lerp(cStreamBed, 0.88);
+    } else if (y > 6.5) {
+      vColor.lerp(cHill, 0.55);
+    }
+
+    const micro = (Math.sin(x * 2.1 + z * 1.7) * 0.055);
+    vColor.offsetHSL(0, 0, micro);
+    colors.push(vColor.r, vColor.g, vColor.b);
+  }
+
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    bumpMap: TEX.groundBump,
+    bumpScale: 0.18,
+    roughness: 0.9,
+    metalness: 0.04
+  });
+
+  terrainMesh = new THREE.Mesh(geo, mat);
+  terrainMesh.receiveShadow = true;
+  worldGroup.add(terrainMesh);
+}
+
+// ============================================================================
+// ARTICULATED 3D PLAYER CHARACTER & GLOWING LIGHT SWORD
+// ============================================================================
+const playerGroup = new THREE.Group();
+scene.add(playerGroup);
+
+const playerState = {
+  x: 0,
+  y: 0,
+  z: 29,
+  vy: 0,
+  onGround: true,
+  facingAngle: Math.PI,
+  speed: 8.2,
+  walkCycle: 0
+};
+
+let torsoMesh, leftLeg, rightLeg, rightArmGroup, swordAuraRing, swordPointLight;
+
+function buildPlayerCharacter() {
+  while (playerGroup.children.length > 0) {
+    playerGroup.remove(playerGroup.children[0]);
+  }
+  const skin = SKINS[STATE.skin];
+
+  // Ground contact shadow
+  const shadowGeo = new THREE.CircleGeometry(0.68, 18);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.46 });
+  const shadowBlob = new THREE.Mesh(shadowGeo, shadowMat);
+  shadowBlob.position.y = 0.04;
+  playerGroup.add(shadowBlob);
+
+  // Articulated Legs
+  const legGeo = new THREE.CylinderGeometry(0.13, 0.11, 0.65, 8);
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+  leftLeg = new THREE.Mesh(legGeo, legMat);
+  leftLeg.position.set(-0.18, 0.35, 0);
+  leftLeg.castShadow = true;
+  playerGroup.add(leftLeg);
+
+  rightLeg = new THREE.Mesh(legGeo, legMat);
+  rightLeg.position.set(0.18, 0.35, 0);
+  rightLeg.castShadow = true;
+  playerGroup.add(rightLeg);
+
+  // Armored Torso
+  const torsoGeo = new THREE.CylinderGeometry(0.32, 0.38, 0.88, 12);
+  const torsoMat = new THREE.MeshStandardMaterial({ color: skin.bodyColor, roughness: 0.35, metalness: 0.25 });
+  torsoMesh = new THREE.Mesh(torsoGeo, torsoMat);
+  torsoMesh.position.y = 1.05;
+  torsoMesh.castShadow = true;
+  playerGroup.add(torsoMesh);
+
+  // Flowing Cape
+  const capeGeo = new THREE.BoxGeometry(0.64, 0.95, 0.07);
+  const capeMat = new THREE.MeshStandardMaterial({ color: skin.capeColor, roughness: 0.72 });
+  const capeMesh = new THREE.Mesh(capeGeo, capeMat);
+  capeMesh.position.set(0, 1.08, -0.36);
+  capeMesh.rotation.x = 0.24;
+  capeMesh.castShadow = true;
+  playerGroup.add(capeMesh);
+
+  // Head & Visor
+  const headGeo = new THREE.SphereGeometry(0.33, 14, 14);
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.45 });
+  const headMesh = new THREE.Mesh(headGeo, headMat);
+  headMesh.position.y = 1.74;
+  headMesh.castShadow = true;
+  playerGroup.add(headMesh);
+
+  const visorGeo = new THREE.BoxGeometry(0.46, 0.13, 0.2);
+  const visorMat = new THREE.MeshBasicMaterial({ color: skin.visorColor });
+  const visorMesh = new THREE.Mesh(visorGeo, visorMat);
+  visorMesh.position.set(0, 1.76, 0.26);
+  playerGroup.add(visorMesh);
+
+  // Right Arm + Glowing Light Sword
+  rightArmGroup = new THREE.Group();
+  rightArmGroup.position.set(0.46, 1.38, 0);
+  const armMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.1, 0.09, 0.55, 8),
+    new THREE.MeshStandardMaterial({ color: skin.bodyColor, roughness: 0.4 })
+  );
+  armMesh.position.y = -0.22;
+  rightArmGroup.add(armMesh);
+
+  const hiltMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 0.26, 8),
+    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.2 })
+  );
+  hiltMesh.position.set(0, -0.45, 0.14);
+  hiltMesh.rotation.x = Math.PI / 2.6;
+  rightArmGroup.add(hiltMesh);
+
+  const bladeGeo = new THREE.BoxGeometry(0.09, 1.5, 0.09);
+  const bladeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const swordBladeMesh = new THREE.Mesh(bladeGeo, bladeMat);
+  swordBladeMesh.position.set(0, -0.1, 0.65);
+  swordBladeMesh.rotation.x = Math.PI / 2.6;
+  rightArmGroup.add(swordBladeMesh);
+
+  playerGroup.add(rightArmGroup);
+
+  // Light Sword Energy Aura Ring
+  const auraGeo = new THREE.RingGeometry(0.95, 1.25, 28);
+  auraGeo.rotateX(-Math.PI / 2);
+  const auraMat = new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.78 });
+  swordAuraRing = new THREE.Mesh(auraGeo, auraMat);
+  swordAuraRing.position.y = 0.08;
+  swordAuraRing.visible = false;
+  playerGroup.add(swordAuraRing);
+
+  swordPointLight = new THREE.PointLight(0xfde047, 0, 7);
+  swordPointLight.position.set(0, 1.5, 0.4);
+  playerGroup.add(swordPointLight);
+}
+
+// ============================================================================
+// REALISTIC ORGANIC TREES, BOULDERS, LOGS, LIMESTONE CAVES & 3D WATERFALLS
+// ============================================================================
+function createOrganicTree(x, z, scale = 1.0) {
+  const y = getTerrainHeight(x, z);
+  const tree = new THREE.Group();
+  tree.position.set(x, y, z);
+
+  // Flared root trunk with procedural bark texture & bump map
+  const trunkH = 3.5 * scale;
+  const trunkGeo = new THREE.CylinderGeometry(0.24 * scale, 0.58 * scale, trunkH, 10);
+  const trunkMat = new THREE.MeshStandardMaterial({
+    map: TEX.barkMap,
+    bumpMap: TEX.barkBump,
+    bumpScale: 0.15,
+    roughness: 0.92
+  });
+  const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+  trunk.position.y = trunkH * 0.5;
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  tree.add(trunk);
+
+  // Exposed surface roots around the base (classic star hiding spot)
+  for (let r = 0; r < 3; r++) {
+    const rootMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08 * scale, 0.18 * scale, 1.1 * scale, 6),
+      trunkMat
+    );
+    const ang = (r * Math.PI * 2) / 3 + 0.4;
+    rootMesh.position.set(Math.cos(ang) * 0.45 * scale, 0.18 * scale, Math.sin(ang) * 0.45 * scale);
+    rootMesh.rotation.z = Math.cos(ang) * 0.95;
+    rootMesh.rotation.x = Math.sin(ang) * 0.95;
+    tree.add(rootMesh);
+  }
+
+  // Organic multi-cluster tropical foliage canopy (instead of plain cones)
+  const canopyPalette = [0x14532d, 0x166534, 0x15803d, 0x1e6b38];
+  const clusters = [
+    { dx: 0, dy: trunkH + 1.3 * scale, dz: 0, rad: 1.85 * scale, col: canopyPalette[1] },
+    { dx: -0.95 * scale, dy: trunkH + 0.5 * scale, dz: 0.55 * scale, rad: 1.35 * scale, col: canopyPalette[0] },
+    { dx: 0.95 * scale, dy: trunkH + 0.6 * scale, dz: -0.45 * scale, rad: 1.4 * scale, col: canopyPalette[2] },
+    { dx: 0.2 * scale, dy: trunkH + 2.2 * scale, dz: 0.2 * scale, rad: 1.25 * scale, col: canopyPalette[3] }
+  ];
+
+  clusters.forEach(cl => {
+    const geo = new THREE.IcosahedronGeometry(cl.rad, 1);
+    // Perturb vertices slightly for organic leaf clump silhouette
+    const pos = geo.attributes.position;
+    for (let v = 0; v < pos.count; v++) {
+      const vx = pos.getX(v);
+      const vy = pos.getY(v);
+      const vz = pos.getZ(v);
+      const n = 1 + Math.sin(vx * 3.1 + vy * 2.7 + vz * 2.3) * 0.14;
+      pos.setXYZ(v, vx * n, vy * n * 0.78, vz * n);
+    }
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ color: cl.col, roughness: 0.85 });
+    const blob = new THREE.Mesh(geo, mat);
+    blob.position.set(cl.dx, cl.dy, cl.dz);
+    blob.castShadow = true;
+    blob.receiveShadow = true;
+    tree.add(blob);
+  });
+
+  worldGroup.add(tree);
+  return { x, y, z };
+}
+
+function createFallenLog(x, z, rotY = 0) {
+  const y = getTerrainHeight(x, z);
+  const logGeo = new THREE.CylinderGeometry(0.32, 0.4, 3.6, 10);
+  logGeo.rotateZ(Math.PI / 2);
+  const logMat = new THREE.MeshStandardMaterial({
+    map: TEX.barkMap,
+    bumpMap: TEX.barkBump,
+    bumpScale: 0.16,
+    roughness: 0.95
+  });
+  const log = new THREE.Mesh(logGeo, logMat);
+  log.position.set(x, y + 0.26, z);
+  log.rotation.y = rotY;
+  log.castShadow = true;
+  log.receiveShadow = true;
+  worldGroup.add(log);
+  return { x, y, z };
+}
+
+function createFernBush(x, z, scale = 1.0) {
+  const y = getTerrainHeight(x, z);
+  const bushGroup = new THREE.Group();
+  bushGroup.position.set(x, y, z);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.82 });
+
+  // Radiating tropical fern fronds
+  for (let f = 0; f < 7; f++) {
+    const frondGeo = new THREE.ConeGeometry(0.28 * scale, 1.25 * scale, 5);
+    frondGeo.scale(1, 1, 0.25);
+    const frond = new THREE.Mesh(frondGeo, mat);
+    const ang = (f * Math.PI * 2) / 7;
+    frond.position.set(Math.cos(ang) * 0.35 * scale, 0.38 * scale, Math.sin(ang) * 0.35 * scale);
+    frond.rotation.z = -Math.cos(ang) * 0.72;
+    frond.rotation.x = Math.sin(ang) * 0.72;
+    frond.castShadow = true;
+    bushGroup.add(frond);
+  }
+  worldGroup.add(bushGroup);
+  return { x, y, z };
+}
+
+function createKarstBoulder(x, z, sx = 1.2, sy = 1.0, sz = 1.2, isWet = false) {
+  const y = getTerrainHeight(x, z);
+  const geo = new THREE.DodecahedronGeometry(1.0, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const crag = 1 + Math.sin(vx * 4.2 + vz * 3.7) * 0.16;
+    pos.setXYZ(i, vx * sx * crag, vy * sy * crag, vz * sz * crag);
+  }
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: TEX.rockMap,
+    bumpMap: TEX.rockBump,
+    bumpScale: 0.22,
+    roughness: isWet ? 0.32 : 0.88,
+    metalness: isWet ? 0.12 : 0.04
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y + sy * 0.45, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  worldGroup.add(mesh);
+  return mesh;
+}
+
+/**
+ * Natural Organic Limestone Karst Tunnel Arch (Tham Than Lot Noi & Tham Than Lot Yai)
+ */
+function createLimestoneCaveArch(x, z, span = 9.0, height = 7.5, depth = 8.0, hasCrystals = false) {
+  const baseY = getTerrainHeight(x, z);
+  const archGroup = new THREE.Group();
+  archGroup.position.set(x, baseY, z);
+
+  const rockMat = new THREE.MeshStandardMaterial({
+    map: TEX.rockMap,
+    bumpMap: TEX.rockBump,
+    bumpScale: 0.28,
+    roughness: 0.78,
+    metalness: 0.08
+  });
+
+  // Build organic rock arch using overlapping displaced craggy boulders along an arch curve
+  const archSegments = 13;
+  for (let i = 0; i <= archSegments; i++) {
+    const t = (i / archSegments) * Math.PI; // 0 to PI arch
+    const ax = Math.cos(t) * (span * 0.56);
+    const ay = Math.sin(t) * height;
+    const boulderRad = (i === 0 || i === archSegments) ? 2.4 : 1.95;
+
+    for (let d = -1; d <= 1; d++) {
+      const geo = new THREE.DodecahedronGeometry(boulderRad, 1);
+      const pos = geo.attributes.position;
+      for (let v = 0; v < pos.count; v++) {
+        const vx = pos.getX(v);
+        const vy = pos.getY(v);
+        const vz = pos.getZ(v);
+        const jag = 1 + Math.sin(vx * 3.5 + vy * 2.9 + d) * 0.18;
+        pos.setXYZ(v, vx * jag, vy * jag, vz * (depth * 0.28) * jag);
+      }
+      geo.computeVertexNormals();
+      const rock = new THREE.Mesh(geo, rockMat);
+      rock.position.set(ax, ay, d * (depth * 0.28));
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      archGroup.add(rock);
+    }
+  }
+
+  // Hanging Limestone Stalactites inside the cave ceiling
+  for (let s = -3; s <= 3; s++) {
+    const sx = s * (span * 0.11);
+    const ceilingY = Math.sqrt(Math.max(0.1, 1 - Math.pow(sx / (span * 0.56), 2))) * height - 1.1;
+    const stalLen = 1.2 + Math.abs(s % 2) * 0.65;
+    const stalGeo = new THREE.ConeGeometry(0.32, stalLen, 7);
+    stalGeo.rotateX(Math.PI);
+    const stal = new THREE.Mesh(stalGeo, rockMat);
+    stal.position.set(sx, ceilingY, (s % 2) * 1.6);
+    archGroup.add(stal);
+  }
+
+  // Glowing Blue-Emerald Cave Crystals & Ambient PointLight for Tham Than Lot Yai
+  if (hasCrystals) {
+    const crysMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 1.2,
+      roughness: 0.15
+    });
+    for (let c = 0; c < 6; c++) {
+      const crys = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), crysMat);
+      crys.position.set(
+        (c % 2 === 0 ? -1 : 1) * (span * 0.36),
+        1.4 + (c % 3) * 0.85,
+        (c - 2.5) * 1.2
+      );
+      archGroup.add(crys);
+    }
+    const caveLight = new THREE.PointLight(0x38bdf8, 1.4, 16);
+    caveLight.position.set(0, height * 0.5, 0);
+    archGroup.add(caveLight);
+  }
+
+  worldGroup.add(archGroup);
+}
+
+/**
+ * Multi-Tiered Realistic Waterfall (Trai Trueng 3-Tiered Waterfall & Forest Stream)
+ */
+function createRealisticWaterfall(x, z, tiers = 3) {
+  const baseY = getTerrainHeight(x, z);
+  const wfGroup = new THREE.Group();
+  wfGroup.position.set(x, baseY, z);
+
+  const wetCliffMat = new THREE.MeshStandardMaterial({
+    map: TEX.rockMap,
+    bumpMap: TEX.rockBump,
+    bumpScale: 0.25,
+    roughness: 0.35,
+    metalness: 0.1
+  });
+
+  const cascadeWaterMat = new THREE.MeshStandardMaterial({
+    map: TEX.waterTex,
+    transparent: true,
+    opacity: 0.86,
+    roughness: 0.15,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.25
+  });
+
+  const poolMat = new THREE.MeshStandardMaterial({
+    color: 0x0369a1,
+    emissive: 0x0d9488,
+    emissiveIntensity: 0.22,
+    roughness: 0.12,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.82
+  });
+
+  for (let t = 0; t < tiers; t++) {
+    const tierY = t * 3.1;
+    const tierZ = -t * 2.5;
+
+    // Craggy wet cliff ledge
+    for (let c = -1; c <= 1; c++) {
+      const ledge = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3, 1), wetCliffMat);
+      ledge.scale.set(1.4, 0.95, 0.9);
+      ledge.position.set(c * 2.4, tierY + 1.4, tierZ - 1.1);
+      ledge.castShadow = true;
+      ledge.receiveShadow = true;
+      wfGroup.add(ledge);
+    }
+
+    // Animated UV-scrolling waterfall curtain
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 3.5, 6, 4), cascadeWaterMat);
+    sheet.position.set(0, tierY + 1.65, tierZ + 0.12);
+    wfGroup.add(sheet);
+    animatedWaters.push(cascadeWaterMat);
+
+    // Emerald plunge pool at the base of each tier
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(3.8, 22), poolMat);
+    pool.rotateX(-Math.PI / 2);
+    pool.position.set(0, tierY + 0.12, tierZ + 2.0);
+    wfGroup.add(pool);
+
+    // Rising white foam mist puffs at waterfall splash zone
+    for (let m = 0; m < 6; m++) {
+      const mistMat = new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false
+      });
+      const mist = new THREE.Mesh(new THREE.SphereGeometry(0.55 + Math.random() * 0.45, 8, 8), mistMat);
+      mist.position.set((Math.random() - 0.5) * 4.4, tierY + 0.35, tierZ + 0.65);
+      wfGroup.add(mist);
+      waterfallMists.push({
+        mesh: mist,
+        baseY: tierY + 0.3,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  const wfLight = new THREE.PointLight(0x7dd3fc, 1.2, 18);
+  wfLight.position.set(0, tiers * 1.8, 2.5);
+  wfGroup.add(wfLight);
+
+  worldGroup.add(wfGroup);
+}
+
+/**
+ * Volumetric God-Ray Sunlight Shafts Filtering Through Forest Canopy
+ */
+function createGodRayShafts() {
+  const rayMat = new THREE.MeshBasicMaterial({
+    color: 0xfef9c3,
+    transparent: true,
+    opacity: 0.065,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  for (let i = 0; i < 6; i++) {
+    const z = 22 - i * 11;
+    const x = getTrailCenterX(z) + (i % 2 === 0 ? -1.8 : 2.2);
+    const y = getTerrainHeight(x, z);
+    const ray = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 3.6, 18, 12, 1, true), rayMat);
+    ray.position.set(x, y + 8.2, z);
+    ray.rotation.z = -0.24;
+    worldGroup.add(ray);
+  }
+}
+
+// ============================================================================
+// HIDDEN STARS + PROXIMITY GOLDEN CLUE BEAM + STAGE PORTAL
+// ============================================================================
+function createStarItem(x, z) {
+  const groundY = getTerrainHeight(x, z);
+  const starGroup = new THREE.Group();
+  starGroup.position.set(x, groundY + 0.85, z);
+
+  const starGeo = new THREE.OctahedronGeometry(0.46, 0);
+  const starMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.95,
+    roughness: 0.18
+  });
+  const mesh = new THREE.Mesh(starGeo, starMat);
+  starGroup.add(mesh);
+
+  const clueGeo = new THREE.RingGeometry(0.32, 0.88, 22);
+  clueGeo.rotateX(-Math.PI / 2);
+  const clueMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0.14,
+    side: THREE.DoubleSide
+  });
+  const clueRing = new THREE.Mesh(clueGeo, clueMat);
+  clueRing.position.y = -0.78;
+  starGroup.add(clueRing);
+
+  worldGroup.add(starGroup);
+  starObjects.push({
+    group: starGroup,
+    mesh,
+    clueRing,
+    collected: false,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    phase: Math.random() * Math.PI * 2
+  });
+}
+
+function createStagePortal(x, z) {
+  const y = getTerrainHeight(x, z);
+  portalGroup = new THREE.Group();
+  portalGroup.position.set(x, y, z);
+
+  const torus = new THREE.Mesh(
+    new THREE.TorusGeometry(2.2, 0.22, 12, 32),
+    new THREE.MeshBasicMaterial({ color: 0x34d399 })
+  );
+  torus.position.y = 2.35;
+  portalGroup.add(torus);
+
+  const inner = new THREE.Mesh(
+    new THREE.CircleGeometry(2.05, 24),
+    new THREE.MeshBasicMaterial({ color: 0x6ee7b7, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+  );
+  inner.position.y = 2.35;
+  portalGroup.add(inner);
+
+  portalGroup.visible = false;
+  worldGroup.add(portalGroup);
+}
+
+// ============================================================================
+// TIMED ENEMIES WITH 3-SECOND WARNING RING & EMERGING EYES
+// ============================================================================
+function createEnemyEntity(cfg, idx) {
+  const spawnZ = 5 - idx * 18;
+  const spawnX = getTrailCenterX(spawnZ) + (idx % 2 === 0 ? 4.4 : -4.4);
+  const spawnY = getTerrainHeight(spawnX, spawnZ);
+
+  const root = new THREE.Group();
+  root.position.set(spawnX, spawnY, spawnZ);
+
+  // 3-Second Red Warning Ring
+  const warnRingGeo = new THREE.RingGeometry(1.1, 1.7, 24);
+  warnRingGeo.rotateX(-Math.PI / 2);
+  const warnRingMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide
+  });
+  const warnRing = new THREE.Mesh(warnRingGeo, warnRingMat);
+  warnRing.position.y = 0.08;
+  warnRing.visible = false;
+  root.add(warnRing);
+
+  // Glowing Red Eyes emerging in the mist before spawning
+  const eyesGroup = new THREE.Group();
+  eyesGroup.position.set(0, 1.38, 0.48);
+  const eyeGeo = new THREE.SphereGeometry(0.11, 8, 8);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+  eyeL.position.x = -0.22;
+  const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+  eyeR.position.x = 0.22;
+  eyesGroup.add(eyeL, eyeR);
+  eyesGroup.visible = false;
+  root.add(eyesGroup);
+
+  // Enemy 3D Mesh
+  const bodyGroup = new THREE.Group();
+  const isGolem = cfg.type === 'golem';
+  const isGhost = cfg.type === 'ghost';
+
+  const geo = isGolem
+    ? new THREE.DodecahedronGeometry(1.1, 1)
+    : isGhost
+      ? new THREE.ConeGeometry(0.75, 1.85, 12)
+      : new THREE.CylinderGeometry(0.55, 0.65, 1.55, 10);
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: cfg.color,
+    map: isGolem ? TEX.rockMap : null,
+    bumpMap: isGolem ? TEX.rockBump : null,
+    bumpScale: 0.2,
+    roughness: isGhost ? 0.15 : 0.78,
+    transparent: isGhost,
+    opacity: isGhost ? 0.8 : 1.0
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = isGolem ? 1.0 : 0.92;
+  mesh.castShadow = true;
+  bodyGroup.add(mesh);
+
+  bodyGroup.visible = false;
+  root.add(bodyGroup);
+
+  worldGroup.add(root);
+
+  enemyObjects.push({
+    cfg,
+    root,
+    warnRing,
+    eyesGroup,
+    bodyGroup,
+    state: 'waiting',
+    hp: cfg.hp,
+    stunTimer: 0
+  });
+}
+
+// ============================================================================
+// STAGE INITIALIZATION
+// ============================================================================
+function loadStage(index) {
+  STATE.stageIndex = index % STAGE_CONFIGS.length;
+  const stage = STAGE_CONFIGS[STATE.stageIndex];
+
+  while (worldGroup.children.length > 0) {
+    worldGroup.remove(worldGroup.children[0]);
+  }
+  animatedWaters = [];
+  waterfallMists = [];
+  starObjects = [];
+  enemyObjects = [];
+  STATE.elapsedStageTime = 0;
+  STATE.portalOpen = false;
+
+  buildSkyDome(stage.skyTop, stage.skyHorizon);
+  scene.fog = new THREE.FogExp2(stage.fogColor, stage.fogDensity);
+  dirLight.color.setHex(stage.sunColor);
+  dirLight.intensity = stage.sunIntensity;
+
+  playerState.x = getTrailCenterX(29);
+  playerState.z = 29;
+  playerState.y = getTerrainHeight(playerState.x, playerState.z);
+  playerState.vy = 0;
+  playerState.onGround = true;
+  playerState.facingAngle = Math.PI;
+
+  buildTerrainMesh();
+
+  // Stage-Specific Landmarks (Kanchanaburi)
+  if (stage.terrainType === 'than_lot_noi') {
+    createLimestoneCaveArch(getTrailCenterX(4), 4, 9.2, 7.2, 8.2, false);
+    createRealisticWaterfall(getTrailCenterX(-6) + 11.5, -6, 1);
+  } else if (stage.terrainType === 'than_lot_yai') {
+    createLimestoneCaveArch(getTrailCenterX(11), 11, 11.0, 9.2, 9.5, true);
+    createLimestoneCaveArch(getTrailCenterX(-13), -13, 12.0, 10.0, 10.5, true);
+    createRealisticWaterfall(getTrailCenterX(-3) + 12.0, -3, 2);
+  } else if (stage.terrainType === 'trai_trueng') {
+    createRealisticWaterfall(getTrailCenterX(-17) + 9.2, -17, 3);
+    createLimestoneCaveArch(getTrailCenterX(12), 12, 8.4, 6.5, 6.0, false);
+    for (let b = 0; b < 6; b++) {
+      const bz = 14 - b * 7;
+      createKarstBoulder(getTrailCenterX(bz) + (b % 2 === 0 ? 4.3 : -4.3), bz, 1.1, 0.9, 1.1, true);
+    }
+  }
+
+  // Organic Trees, Ferns, Fallen Logs & Hidden Star Spots
+  const isMobile = window.innerWidth < 640;
+  const treeCount = isMobile ? 24 : 38;
+  const hidingSpots = [];
+
+  for (let i = 0; i < treeCount; i++) {
+    const z = 28 - (i / treeCount) * 60;
+    const trailX = getTrailCenterX(z);
+    const side = i % 2 === 0 ? -1 : 1;
+    const offset = 3.9 + ((i * 7) % 14);
+    const x = trailX + side * offset;
+    const scale = 0.85 + (i % 4) * 0.28;
+    const treeInfo = createOrganicTree(x, z, scale);
+
+    if (i % 4 === 1 && hidingSpots.length < 6) {
+      hidingSpots.push({ x: treeInfo.x - side * 1.15, z: treeInfo.z + 0.65 });
+    }
+  }
+
+  for (let j = 0; j < 8; j++) {
+    const z = 22 - j * 6.5;
+    const trailX = getTrailCenterX(z);
+    const side = j % 2 === 0 ? 1 : -1;
+    const bx = trailX + side * (3.0 + (j % 3) * 1.3);
+    if (j % 2 === 0) {
+      createFernBush(bx, z, 1.1);
+      if (hidingSpots.length < 6) hidingSpots.push({ x: bx + side * 0.9, z: z - 0.5 });
+    } else {
+      createFallenLog(bx, z, (j * 0.7) % Math.PI);
+      if (hidingSpots.length < 6) hidingSpots.push({ x: bx, z: z + 1.15 });
+    }
+  }
+
+  while (hidingSpots.length < 6) {
+    const z = 15 - hidingSpots.length * 8;
+    hidingSpots.push({ x: getTrailCenterX(z) + 2.9, z });
+  }
+  hidingSpots.slice(0, 6).forEach(pt => createStarItem(pt.x, pt.z));
+
+  // Proximity Golden Clue Beam
+  const beamGeo = new THREE.CylinderGeometry(0.05, 0.24, 1, 8);
+  beamGeo.rotateX(Math.PI / 2);
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.45 });
+  guideBeamMesh = new THREE.Mesh(beamGeo, beamMat);
+  guideBeamMesh.visible = false;
+  worldGroup.add(guideBeamMesh);
+
+  createStagePortal(getTrailCenterX(-31), -31);
+  createGodRayShafts();
+  stage.enemies.forEach((ecfg, idx) => createEnemyEntity(ecfg, idx));
+
+  document.getElementById('hudStage').textContent = stage.name;
+  document.getElementById('stageHintText').textContent = stage.hint;
+  updateHUD();
+}
+
+// ============================================================================
+// COMBAT, JUMP & STAR SCATTER
+// ============================================================================
+function activateOrSlashSword() {
+  if (!STATE.started) return;
+  if (!STATE.swordUnlocked) {
+    showToast('กรุณาปลดล็อกดาบแสงในร้านค้าก่อน!');
+    return;
+  }
+
+  if (STATE.swordTimer <= 0) {
+    STATE.swordTimer = 120;
+    addTxLog('เปิดใช้งานดาบแสงพลังงาน (120 วินาที)');
+    showToast('⚔️ เปิดใช้งานดาบแสง 120 วินาที!');
+  }
+
+  if (STATE.slashCooldown > 0) return;
+  STATE.slashCooldown = 0.35;
+  STATE.slashAnim = 0.28;
+  STATE.shakeIntensity = 0.26;
+
+  spawnParticles(
+    new THREE.Vector3(playerState.x, playerState.y + 1.2, playerState.z),
+    0xfde047,
+    14,
+    5.5
+  );
+
+  enemyObjects.forEach(en => {
+    if (en.state !== 'active') return;
+    const dx = en.root.position.x - playerState.x;
+    const dz = en.root.position.z - playerState.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 3.6) {
+      en.hp -= 1;
+      en.stunTimer = 0.65;
+      const nx = dx / (dist || 1);
+      const nz = dz / (dist || 1);
+      en.root.position.x += nx * 2.5;
+      en.root.position.z += nz * 2.5;
+      spawnParticles(en.root.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xfbbf24, 14, 5);
+
+      if (en.hp <= 0) {
+        en.state = 'defeated';
+        en.root.visible = false;
+        STATE.coins += 20;
+        addTxLog(`ปราบ ${en.cfg.label} สำเร็จ (+20 KUB)`);
+        showToast(`💥 ปราบ ${en.cfg.label} สำเร็จ! รับ 20 KUB`);
+      }
+    }
+  });
+}
+
+function triggerJump() {
+  if (!STATE.started) return;
+  if (playerState.onGround) {
+    playerState.vy = 7.4;
+    playerState.onGround = false;
+    spawnParticles(new THREE.Vector3(playerState.x, playerState.y + 0.1, playerState.z), 0xa7f3d0, 6, 2.5);
+  }
+}
+
+function dropCollectedStars() {
+  let dropped = 0;
+  for (let i = 0; i < starObjects.length && dropped < 2; i++) {
+    const s = starObjects[i];
+    if (s.collected) {
+      s.collected = false;
+      s.group.visible = true;
+      s.group.position.set(playerState.x, playerState.y + 1.4, playerState.z);
+      const angle = Math.random() * Math.PI * 2;
+      s.vx = Math.cos(angle) * 5.2;
+      s.vy = 5.5;
+      s.vz = Math.sin(angle) * 5.2;
+      dropped++;
+    }
+  }
+  if (dropped > 0) {
+    STATE.portalOpen = false;
+    if (portalGroup) portalGroup.visible = false;
+    spawnParticles(new THREE.Vector3(playerState.x, playerState.y + 1.1, playerState.z), 0xf87171, 14, 5);
+    showToast(`💫 ถูกศัตรูชน! ดาวหล่น ${dropped} ดวง รีบวิ่งเก็บคืน!`);
+  }
+}
+
+// ============================================================================
+// TOUCH JOYSTICK, CAMERA SWIPE & KEYBOARD INPUT
+// ============================================================================
+const inputVec = { x: 0, z: 0 };
+const keys = {};
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    activateOrSlashSword();
+  }
+  if (e.code === 'KeyE' || e.code === 'ShiftLeft') {
+    triggerJump();
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+const joyZone = document.getElementById('joystickZone');
+const joyKnob = document.getElementById('joystickKnob');
+let joyPointerId = null;
+
+joyZone.addEventListener('pointerdown', e => {
+  joyPointerId = e.pointerId;
+  joyZone.setPointerCapture(e.pointerId);
+  updateJoystick(e.clientX, e.clientY);
+});
+joyZone.addEventListener('pointermove', e => {
+  if (e.pointerId === joyPointerId) updateJoystick(e.clientX, e.clientY);
+});
+const resetJoystick = e => {
+  if (e.pointerId === joyPointerId) {
+    joyPointerId = null;
+    inputVec.x = 0;
+    inputVec.z = 0;
+    joyKnob.style.transform = 'translate(0px, 0px)';
+  }
+};
+joyZone.addEventListener('pointerup', resetJoystick);
+joyZone.addEventListener('pointercancel', resetJoystick);
+
+function updateJoystick(cx, cy) {
+  const rect = joyZone.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  const maxR = rect.width * 0.36;
+  let dx = cx - centerX;
+  let dy = cy - centerY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) {
+    dx = (dx / dist) * maxR;
+    dy = (dy / dist) * maxR;
+  }
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  inputVec.x = dx / maxR;
+  inputVec.z = dy / maxR;
+}
+
+let camDragId = null;
+let lastCamX = 0;
+let lastCamY = 0;
+canvas.addEventListener('pointerdown', e => {
+  camDragId = e.pointerId;
+  lastCamX = e.clientX;
+  lastCamY = e.clientY;
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId === camDragId) {
+    const dx = e.clientX - lastCamX;
+    const dy = e.clientY - lastCamY;
+    lastCamX = e.clientX;
+    lastCamY = e.clientY;
+    STATE.cameraYaw -= dx * 0.007;
+    STATE.cameraPitch = THREE.MathUtils.clamp(STATE.cameraPitch + dy * 0.005, 0.18, 0.72);
+  }
+});
+canvas.addEventListener('pointerup', e => { if (e.pointerId === camDragId) camDragId = null; });
+canvas.addEventListener('pointercancel', e => { if (e.pointerId === camDragId) camDragId = null; });
+
+document.getElementById('btnSlash').addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  activateOrSlashSword();
+});
+document.getElementById('btnJump').addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  triggerJump();
+});
+
+// ============================================================================
+// MAIN UPDATE LOOP
+// ============================================================================
+function updateGame(dt) {
+  if (!STATE.started) return;
+
+  STATE.elapsedStageTime += dt;
+  if (STATE.swordTimer > 0) STATE.swordTimer = Math.max(0, STATE.swordTimer - dt);
+  if (STATE.slashCooldown > 0) STATE.slashCooldown = Math.max(0, STATE.slashCooldown - dt);
+  if (STATE.slashAnim > 0) STATE.slashAnim = Math.max(0, STATE.slashAnim - dt);
+  if (STATE.shakeIntensity > 0) STATE.shakeIntensity = Math.max(0, STATE.shakeIntensity - dt * 1.8);
+
+  let moveX = inputVec.x;
+  let moveZ = inputVec.z;
+  if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+  const moveLen = Math.hypot(moveX, moveZ);
+  if (moveLen > 0.05) {
+    const nx = moveX / Math.max(1, moveLen);
+    const nz = moveZ / Math.max(1, moveLen);
+
+    const sinY = Math.sin(STATE.cameraYaw);
+    const cosY = Math.cos(STATE.cameraYaw);
+    const worldDX = nx * cosY + nz * sinY;
+    const worldDZ = -nx * sinY + nz * cosY;
+
+    const speedBonus = STATE.skin === 'ninja' ? 1.12 : 1.0;
+    const nextX = THREE.MathUtils.clamp(playerState.x + worldDX * playerState.speed * speedBonus * dt, -34, 34);
+    const nextZ = THREE.MathUtils.clamp(playerState.z + worldDZ * playerState.speed * speedBonus * dt, -35, 35);
+
+    const currentGround = getTerrainHeight(playerState.x, playerState.z);
+    const nextGround = getTerrainHeight(nextX, nextZ);
+    if (nextGround - currentGround < 1.38 || !playerState.onGround) {
+      playerState.x = nextX;
+      playerState.z = nextZ;
+    }
+
+    playerState.facingAngle = Math.atan2(worldDX, worldDZ);
+    playerState.walkCycle += dt * 12;
+  } else {
+    playerState.walkCycle = 0;
+  }
+
+  const groundY = getTerrainHeight(playerState.x, playerState.z);
+  if (!playerState.onGround) {
+    playerState.vy -= 19.5 * dt;
+    playerState.y += playerState.vy * dt;
+    if (playerState.y <= groundY) {
+      playerState.y = groundY;
+      playerState.vy = 0;
+      playerState.onGround = true;
+    }
+  } else {
+    playerState.y = groundY;
+  }
+
+  playerGroup.position.set(playerState.x, playerState.y, playerState.z);
+  playerGroup.rotation.y = playerState.facingAngle;
+
+  // Articulated limb swing animation
+  if (leftLeg && rightLeg && torsoMesh) {
+    const swing = Math.sin(playerState.walkCycle) * 0.55;
+    leftLeg.rotation.x = swing;
+    rightLeg.rotation.x = -swing;
+    torsoMesh.position.y = 1.05 + Math.abs(Math.sin(playerState.walkCycle)) * 0.06;
+  }
+  if (rightArmGroup) {
+    rightArmGroup.rotation.x = STATE.slashAnim > 0
+      ? -1.35 + Math.sin(STATE.slashAnim * 18) * 0.9
+      : -Math.sin(playerState.walkCycle) * 0.35;
+  }
+  if (swordAuraRing && swordPointLight) {
+    const active = STATE.swordTimer > 0;
+    swordAuraRing.visible = active;
+    swordAuraRing.rotation.z += dt * 2.6;
+    swordPointLight.intensity = active ? 1.4 : 0;
+  }
+
+  // UV-scroll waterfall curtains & animate mist puffs
+  TEX.waterTex.offset.y += dt * 1.45;
+  for (let m = 0; m < waterfallMists.length; m++) {
+    const wm = waterfallMists[m];
+    wm.phase += dt * 2.2;
+    wm.mesh.position.y = wm.baseY + Math.abs(Math.sin(wm.phase)) * 0.85;
+    wm.mesh.scale.setScalar(0.85 + Math.sin(wm.phase) * 0.25);
+  }
+
+  // Stars + Proximity Golden Clue Beam
+  let collectedCount = 0;
+  let nearestStar = null;
+  let nearestDist = Infinity;
+
+  starObjects.forEach(s => {
+    if (s.collected) {
+      collectedCount++;
+      return;
+    }
+    s.phase += dt * 3.2;
+    s.mesh.rotation.y += dt * 2.4;
+
+    const floorY = getTerrainHeight(s.group.position.x, s.group.position.z) + 0.85;
+    if (s.group.position.y > floorY + 0.05 || s.vy > 0) {
+      s.vy -= 15 * dt;
+      s.group.position.x += s.vx * dt;
+      s.group.position.y += s.vy * dt;
+      s.group.position.z += s.vz * dt;
+      s.vx *= 0.94;
+      s.vz *= 0.94;
+      if (s.group.position.y <= floorY) {
+        s.group.position.y = floorY;
+        s.vy = 0;
+      }
+    } else {
+      s.group.position.y = floorY + Math.sin(s.phase) * 0.14;
+    }
+
+    const dist = Math.hypot(s.group.position.x - playerState.x, s.group.position.z - playerState.z);
+    if (dist < 11) {
+      s.clueRing.material.opacity = THREE.MathUtils.clamp((11 - dist) / 11 * 0.78, 0.15, 0.78);
+      s.clueRing.scale.setScalar(1 + Math.sin(s.phase * 2) * 0.18);
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearestStar = s;
+      }
+    } else {
+      s.clueRing.material.opacity = 0.12;
+    }
+
+    if (dist < 1.55) {
+      s.collected = true;
+      s.group.visible = false;
+      collectedCount++;
+      STATE.coins += 10;
+      spawnParticles(s.group.position, 0xfde047, 12, 4.5);
+      showToast(`⭐ เก็บดาวสำเร็จ! (${collectedCount}/${starObjects.length})`);
+    }
+  });
+
+  if (guideBeamMesh) {
+    if (nearestStar && nearestDist < 10.5 && nearestDist > 1.6) {
+      guideBeamMesh.visible = true;
+      const midX = (playerState.x + nearestStar.group.position.x) * 0.5;
+      const midZ = (playerState.z + nearestStar.group.position.z) * 0.5;
+      const midY = getTerrainHeight(midX, midZ) + 0.35;
+      guideBeamMesh.position.set(midX, midY, midZ);
+      guideBeamMesh.scale.set(1, 1, nearestDist * 0.75);
+      guideBeamMesh.lookAt(nearestStar.group.position.x, midY, nearestStar.group.position.z);
+    } else {
+      guideBeamMesh.visible = false;
+    }
+  }
+
+  if (collectedCount === starObjects.length && !STATE.portalOpen) {
+    STATE.portalOpen = true;
+    if (portalGroup) portalGroup.visible = true;
+    showToast('🌀 เก็บดาวครบแล้ว! ประตูแสงเปิดออกที่ปลายเส้นทาง!');
+  }
+
+  if (STATE.portalOpen && portalGroup) {
+    portalGroup.children[0].rotation.z += dt * 1.8;
+    const pDist = Math.hypot(portalGroup.position.x - playerState.x, portalGroup.position.z - playerState.z);
+    if (pDist < 2.4) {
+      const finishedStage = STAGE_CONFIGS[STATE.stageIndex].name;
+      STATE.coins += 25;
+      addTxLog(`ผ่าน ${finishedStage} (+25 KUB)`);
+      showToast(`🎉 ผ่าน ${finishedStage}! กำลังเข้าสู่ฉากถัดไป...`);
+      loadStage(STATE.stageIndex + 1);
+      return;
+    }
+  }
+
+  // Timed Enemy Spawns + 3-Second Warning
+  let activeWarningMsg = '';
+  enemyObjects.forEach(en => {
+    if (en.state === 'defeated') return;
+    const timeToSpawn = en.cfg.spawnDelay - STATE.elapsedStageTime;
+
+    if (en.state === 'waiting' && timeToSpawn <= 3.0 && timeToSpawn > 0) {
+      en.state = 'warning';
+      en.warnRing.visible = true;
+      en.eyesGroup.visible = true;
+    }
+
+    if (en.state === 'warning') {
+      if (timeToSpawn > 0) {
+        activeWarningMsg = `⚠️ คำเตือน: ${en.cfg.label} กำลังจะโผล่ใน ${timeToSpawn.toFixed(1)} วินาที!`;
+        const pulse = 1 + Math.sin(STATE.elapsedStageTime * 14) * 0.2;
+        en.warnRing.scale.set(pulse, pulse, 1);
+      } else {
+        en.state = 'active';
+        en.warnRing.visible = false;
+        en.bodyGroup.visible = true;
+        spawnParticles(en.root.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xef4444, 15, 5);
+      }
+    }
+
+    if (en.state === 'active') {
+      if (en.stunTimer > 0) {
+        en.stunTimer -= dt;
+      } else {
+        const dx = playerState.x - en.root.position.x;
+        const dz = playerState.z - en.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.2) {
+          en.root.position.x += (dx / dist) * en.cfg.speed * dt;
+          en.root.position.z += (dz / dist) * en.cfg.speed * dt;
+          en.root.rotation.y = Math.atan2(dx, dz);
+        }
+        en.root.position.y = getTerrainHeight(en.root.position.x, en.root.position.z);
+
+        if (dist < 1.35) {
+          if (STATE.swordTimer > 0) {
+            en.hp -= 1;
+            en.stunTimer = 0.8;
+            en.root.position.x -= (dx / (dist || 1)) * 3.0;
+            en.root.position.z -= (dz / (dist || 1)) * 3.0;
+            STATE.shakeIntensity = 0.25;
+            spawnParticles(en.root.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xfde047, 12, 5);
+            if (en.hp <= 0) {
+              en.state = 'defeated';
+              en.root.visible = false;
+              STATE.coins += 20;
+              addTxLog(`ดาบแสงกำจัด ${en.cfg.label} (+20 KUB)`);
+            }
+          } else {
+            STATE.shakeIntensity = 0.35;
+            dropCollectedStars();
+            en.stunTimer = 1.2;
+            en.root.position.x -= (dx / (dist || 1)) * 3.5;
+            en.root.position.z -= (dz / (dist || 1)) * 3.5;
+          }
+        }
+      }
+    }
+  });
+
+  const warnBanner = document.getElementById('enemyWarningBanner');
+  if (activeWarningMsg) {
+    warnBanner.classList.remove('hidden');
+    document.getElementById('enemyWarningText').textContent = activeWarningMsg;
+  } else {
+    warnBanner.classList.add('hidden');
+  }
+
+  updateParticles(dt);
+  updateCamera();
+  updateHUD(collectedCount);
+}
+
+function updateCamera() {
+  const offsetX = Math.sin(STATE.cameraYaw) * Math.cos(STATE.cameraPitch) * STATE.cameraDist;
+  const offsetY = Math.sin(STATE.cameraPitch) * STATE.cameraDist + 1.55;
+  const offsetZ = Math.cos(STATE.cameraYaw) * Math.cos(STATE.cameraPitch) * STATE.cameraDist;
+
+  const targetCamX = playerState.x + offsetX;
+  const targetCamZ = playerState.z + offsetZ;
+  const minCamGround = getTerrainHeight(targetCamX, targetCamZ) + 1.45;
+  const targetCamY = Math.max(minCamGround, playerState.y + offsetY);
+
+  camera.position.x += (targetCamX - camera.position.x) * 0.14;
+  camera.position.y += (targetCamY - camera.position.y) * 0.14;
+  camera.position.z += (targetCamZ - camera.position.z) * 0.14;
+
+  if (STATE.shakeIntensity > 0) {
+    camera.position.x += (Math.random() - 0.5) * STATE.shakeIntensity;
+    camera.position.y += (Math.random() - 0.5) * STATE.shakeIntensity;
+  }
+
+  camera.lookAt(playerState.x, playerState.y + 1.35, playerState.z);
+}
+
+function updateHUD(collectedCount = null) {
+  if (collectedCount === null) {
+    collectedCount = starObjects.filter(s => s.collected).length;
+  }
+  document.getElementById('hudStars').textContent = `⭐ ${collectedCount}/${starObjects.length || 6} | 🪙 ${STATE.coins} KUB`;
+  document.getElementById('hudSword').textContent = STATE.swordTimer > 0
+    ? `⚔️ ดาบแสง: ${Math.ceil(STATE.swordTimer)}วิ`
+    : '⚔️ ดาบแสง: พร้อมใช้';
+}
+
+// ============================================================================
+// UI MODALS: SHOP, SKINS & KUB CHAIN WALLET / SMART CONTRACT
+// ============================================================================
+let toastTimeout = null;
+function showToast(msg) {
+  const box = document.getElementById('toastBox');
+  const txt = document.getElementById('toastText');
+  txt.textContent = msg;
+  box.classList.remove('hidden');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => box.classList.add('hidden'), 2600);
+}
+
+function addTxLog(action) {
+  const time = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const hash = '0x' + Math.random().toString(16).slice(2, 10) + '...' + Math.random().toString(16).slice(2, 6);
+  STATE.txHistory.unshift({ time, action, hash });
+  if (STATE.txHistory.length > 10) STATE.txHistory.pop();
+}
+
+function openModal(tab) {
+  const backdrop = document.getElementById('modalBackdrop');
+  const title = document.getElementById('modalTitle');
+  const body = document.getElementById('modalBody');
+  backdrop.classList.remove('hidden');
+
+  if (tab === 'shop') {
+    title.textContent = '🛒 ร้านค้าแห่งป่าไตรตรึงษ์';
+    body.innerHTML = `
+      <div class="bg-emerald-950/60 border border-emerald-500/30 rounded-2xl p-3 flex items-center justify-between">
+        <div>
+          <div class="font-bold text-amber-300">⚔️ เติมพลังดาบแสง (120 วินาที)</div>
+          <div class="text-xs text-emerald-200/75">เปิดออร่าป้องกันดาวหล่นและฟันศัตรูทันที</div>
+        </div>
+        <button onclick="buySwordRecharge()" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">
+          20 KUB
+        </button>
+      </div>
+      ${Object.values(SKINS).filter(s => s.price > 0).map(skin => {
+        const owned = STATE.ownedSkins.includes(skin.id);
+        return `
+          <div class="bg-emerald-950/60 border border-emerald-500/30 rounded-2xl p-3 flex items-center justify-between">
+            <div>
+              <div class="font-bold text-emerald-200">🎭 ${skin.name}</div>
+              <div class="text-xs text-emerald-200/75">${skin.desc}</div>
+            </div>
+            <button onclick="buyOrEquipSkin('${skin.id}')" class="px-3 py-2 rounded-xl ${owned ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-slate-950'} font-bold text-xs">
+              ${owned ? (STATE.skin === skin.id ? 'ใช้อยู่' : 'สวมใส่') : skin.price + ' KUB'}
+            </button>
+          </div>
+        `;
+      }).join('')}
+      <div class="text-xs text-emerald-300/70 pt-1">ยอดคงเหลือปัจจุบัน: <strong>${STATE.coins} KUB</strong></div>
+    `;
+  } else if (tab === 'skin') {
+    title.textContent = '🎭 เลือกสกินตัวละคร 3D';
+    body.innerHTML = Object.values(SKINS).map(skin => {
+      const owned = STATE.ownedSkins.includes(skin.id);
+      const active = STATE.skin === skin.id;
+      return `
+        <div class="bg-emerald-950/60 border ${active ? 'border-amber-400' : 'border-emerald-500/30'} rounded-2xl p-3 flex items-center justify-between">
+          <div>
+            <div class="font-bold text-white">${skin.name}</div>
+            <div class="text-xs text-emerald-200/75">${skin.desc}</div>
+          </div>
+          <button onclick="buyOrEquipSkin('${skin.id}')" class="px-3 py-2 rounded-xl ${active ? 'bg-amber-400 text-slate-950' : owned ? 'bg-emerald-600 text-white' : 'bg-white/10 text-emerald-200'} font-bold text-xs">
+            ${active ? 'กำลังสวมใส่' : owned ? 'เลือกใช้' : `ปลดล็อก (${skin.price} KUB)`}
+          </button>
+        </div>
+      `;
+    }).join('');
+  } else if (tab === 'wallet') {
+    title.textContent = '👛 กระเป๋า KUB Chain & Smart Contract';
+    const netLabel = STATE.chainId === '0x60' || STATE.chainId === 96
+      ? 'KUB Mainnet (Chain ID: 96)'
+      : STATE.chainId === '0x6545' || STATE.chainId === 25925
+        ? 'KUB Testnet (Chain ID: 25925)'
+        : STATE.walletMode === 'demo'
+          ? 'KUB Testnet Simulator (25925)'
+          : 'ยังไม่ได้เชื่อมต่อ';
+
+    body.innerHTML = `
+      <div class="bg-slate-900 border border-emerald-500/30 rounded-2xl p-3 space-y-2">
+        <div class="flex justify-between text-xs">
+          <span class="text-emerald-300/75">สถานะกระเป๋า:</span>
+          <span class="font-bold text-amber-300">${STATE.walletAddress || 'ยังไม่เชื่อมต่อ'}</span>
+        </div>
+        <div class="flex justify-between text-xs">
+          <span class="text-emerald-300/75">เครือข่าย:</span>
+          <span class="font-semibold text-emerald-200">${netLabel}</span>
+        </div>
+        <div class="flex justify-between text-xs">
+          <span class="text-emerald-300/75">Contract เกม:</span>
+          <span class="font-mono text-emerald-300">0x71C...9A4B (KUB EVM)</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button onclick="connectRealEVMWallet()" class="py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-bold text-xs">
+          🔗 เชื่อมต่อ Web3 Wallet จริง
+        </button>
+        <button onclick="connectDemoKubWallet()" class="py-2.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 font-bold text-xs">
+          ⚡ เชื่อมต่อ KUB Demo (มือถือ)
+        </button>
+      </div>
+
+      <button onclick="switchToKubTestnet()" class="w-full py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-emerald-200 font-semibold text-xs">
+        🔄 สลับเครือข่ายเป็น KUB Testnet (Chain ID 25925)
+      </button>
+
+      <div class="pt-2">
+        <div class="text-xs font-bold text-emerald-300 mb-1.5">📜 ประวัติธุรกรรม & บันทึกคอนแทรกต์</div>
+        <div class="bg-black/50 rounded-xl p-2.5 max-h-36 overflow-y-auto space-y-1.5 border border-white/10">
+          ${STATE.txHistory.length
+            ? STATE.txHistory.map(tx => `
+              <div class="text-[11px] border-b border-white/5 pb-1">
+                <div class="flex justify-between text-emerald-100">
+                  <span>${tx.action}</span>
+                  <span class="text-emerald-400/80">${tx.time}</span>
+                </div>
+                <div class="font-mono text-[10px] text-amber-300/70">Tx: ${tx.hash}</div>
+              </div>
+            `).join('')
+            : '<div class="text-xs text-emerald-200/50 text-center py-2">ยังไม่มีรายการธุรกรรม</div>'
+          }
+        </div>
+      </div>
+    `;
+  }
+}
+
+function closeModal() {
+  document.getElementById('modalBackdrop').classList.add('hidden');
+}
+
+function buySwordRecharge() {
+  if (STATE.coins < 20) {
+    showToast('เหรียญ KUB ไม่พอ (ต้องการ 20 KUB)');
+    return;
+  }
+  STATE.coins -= 20;
+  STATE.swordTimer = 120;
+  addTxLog('ซื้อดาบแสง 120 วินาที (-20 KUB)');
+  updateHUD();
+  openModal('shop');
+  showToast('⚔️ เติมพลังดาบแสง 120 วินาทีเรียบร้อย!');
+}
+
+function buyOrEquipSkin(skinId) {
+  const skin = SKINS[skinId];
+  if (!skin) return;
+  if (STATE.ownedSkins.includes(skinId)) {
+    STATE.skin = skinId;
+    buildPlayerCharacter();
+    addTxLog(`สวมใส่สกิน ${skin.name}`);
+    openModal('skin');
+    showToast(`🎭 เปลี่ยนเป็นสกิน ${skin.name}`);
+    return;
+  }
+  if (STATE.coins < skin.price) {
+    showToast(`เหรียญ KUB ไม่พอ (ต้องการ ${skin.price} KUB)`);
+    return;
+  }
+  STATE.coins -= skin.price;
+  STATE.ownedSkins.push(skinId);
+  STATE.skin = skinId;
+  buildPlayerCharacter();
+  addTxLog(`Mint สกิน ${skin.name} (-${skin.price} KUB)`);
+  updateHUD();
+  openModal('shop');
+  showToast(`🎉 ปลดล็อกและสวมใส่ ${skin.name} แล้ว!`);
+}
+
+async function connectRealEVMWallet() {
+  if (typeof window.ethereum === 'undefined') {
+    showToast('ไม่พบส่วนขยายกระเป๋าในเบราว์เซอร์นี้ ใช้โหมด KUB Demo แทนได้ทันที');
+    connectDemoKubWallet();
+    return;
+  }
+  try {
+    const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+    const chainId = await window.ethereum.request({ method: 'eth_chainId' });
+    if (accounts && accounts.length > 0) {
+      const addr = accounts[0];
+      STATE.walletAddress = addr.slice(0, 6) + '...' + addr.slice(-4);
+      STATE.walletMode = 'evm';
+      STATE.chainId = chainId;
+      document.getElementById('btnWalletTop').textContent = `👛 ${STATE.walletAddress}`;
+      addTxLog('เชื่อมต่อ EVM Wallet สำเร็จ');
+      openModal('wallet');
+      showToast('🔗 เชื่อมต่อกระเป๋า Web3 สำเร็จ!');
+    }
+  } catch (err) {
+    showToast('ยกเลิกการเชื่อมต่อกระเป๋า');
+  }
+}
+
+async function switchToKubTestnet() {
+  if (typeof window.ethereum === 'undefined') {
+    STATE.chainId = 25925;
+    openModal('wallet');
+    showToast('ตั้งค่าเครือข่ายจำลองเป็น KUB Testnet (25925)');
+    return;
+  }
+  try {
+    await window.ethereum.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: '0x6545' }]
+    });
+    STATE.chainId = '0x6545';
+    openModal('wallet');
+    showToast('สลับเป็น KUB Testnet สำเร็จ!');
+  } catch (switchError) {
+    if (switchError.code === 4902) {
+      try {
+        await window.ethereum.request({
+          method: 'wallet_addEthereumChain',
+          params: [{
+            chainId: '0x6545',
+            chainName: 'KUB Testnet',
+            nativeCurrency: { name: 'tKUB', symbol: 'tKUB', decimals: 18 },
+            rpcUrls: ['https://rpc-testnet.kubchain.io'],
+            blockExplorerUrls: ['https://testnet.kubscan.com']
+          }]
+        });
+        STATE.chainId = '0x6545';
+        openModal('wallet');
+      } catch (e) {
+        showToast('ไม่สามารถเพิ่มเครือข่าย KUB Testnet ได้');
+      }
+    }
+  }
+}
+
+function connectDemoKubWallet() {
+  STATE.walletAddress = '0xKUB...94E2';
+  STATE.walletMode = 'demo';
+  STATE.chainId = 25925;
+  document.getElementById('btnWalletTop').textContent = `👛 ${STATE.walletAddress}`;
+  addTxLog('เชื่อมต่อ KUB Demo Wallet (Testnet 25925)');
+  openModal('wallet');
+  showToast('⚡ เชื่อมต่อกระเป๋า KUB Demo สำเร็จ!');
+}
+
+function startGame() {
+  document.getElementById('startOverlay').classList.add('hidden');
+  STATE.started = true;
+}
+
+let lastFrameTime = performance.now();
+function animateLoop(now) {
+  requestAnimationFrame(animateLoop);
+  const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
+
+  updateGame(dt);
+  renderer.render(scene, camera);
+}
+
+window.onload = function () {
+  buildPlayerCharacter();
+  loadStage(0);
+  updateCamera();
+  animateLoop(performance.now());
+};
+</script>
+</body>
+</html>
