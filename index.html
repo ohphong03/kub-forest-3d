@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Starlight Forest - 3 Stages</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body {
+    margin: 0; background: #07110e; color: #f3f7f4; font-family: system-ui, -apple-system, sans-serif;
+    overflow: hidden; touch-action: none;
+  }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .hud {
+    position: fixed; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap;
+    gap: 8px; justify-content: space-between; align-items: center; pointer-events: none; z-index: 10;
+  }
+  .pill {
+    background: rgba(10, 24, 20, 0.78); border: 1px solid rgba(167, 243, 208, 0.25);
+    padding: 6px 12px; border-radius: 999px; font-size: 13px; backdrop-filter: blur(6px);
+  }
+  .btn-group { display: flex; gap: 6px; pointer-events: auto; }
+  button {
+    background: #14532d; color: #ecfdf5; border: 1px solid #4ade80; border-radius: 10px;
+    padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  button:active { transform: scale(0.96); }
+  .alert-banner {
+    position: fixed; top: 58px; left: 50%; transform: translateX(-50%);
+    background: rgba(127, 29, 29, 0.9); border: 1px solid #f87171; color: #fff;
+    padding: 8px 16px; border-radius: 12px; font-size: 14px; font-weight: 700;
+    display: none; z-index: 20; text-align: center;
+  }
+  .modal {
+    position: fixed; inset: 0; background: rgba(4, 10, 8, 0.85); display: none;
+    align-items: center; justify-content: center; z-index: 30; padding: 16px;
+  }
+  .modal-card {
+    background: #0f241e; border: 1px solid #34d399; border-radius: 16px;
+    max-width: 420px; width: 100%; padding: 18px;
+  }
+  .modal-card h3 { margin: 0 0 10px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .controls {
+    position: fixed; bottom: 16px; left: 16px; right: 16px; display: flex;
+    justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 15;
+  }
+  .dpad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); gap: 6px; pointer-events: auto; }
+  .pad-btn {
+    background: rgba(20, 83, 45, 0.72); border: 1px solid rgba(134, 239, 172, 0.45);
+    border-radius: 12px; font-size: 18px; display: flex; align-items: center; justify-content: center;
+  }
+  .slash-btn {
+    pointer-events: auto; width: 76px; height: 76px; border-radius: 50%;
+    background: rgba(234, 179, 8, 0.85); color: #111827; border: 2px solid #fef08a; font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud">
+  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+    <div class="pill" id="hudStage">ฉาก 1/3: ป่าต้องมนต์</div>
+    <div class="pill" id="hudStars">⭐ ดาว: 0/0</div>
+    <div class="pill" id="hudSword">⚔️ ดาบแสง: พร้อม</div>
+    <div class="pill" id="hudWallet">👛 ยังไม่เชื่อมต่อ</div>
+  </div>
+  <div class="btn-group">
+    <button onclick="openModal('shop')">ร้านค้า</button>
+    <button onclick="openModal('skin')">สกิน</button>
+    <button onclick="openModal('wallet')">กระเป๋า</button>
+  </div>
+</div>
+
+<div class="alert-banner" id="alertBanner"></div>
+
+<div class="controls">
+  <div class="dpad">
+    <div></div>
+    <button class="pad-btn" data-dir="up">▲</button>
+    <div></div>
+    <button class="pad-btn" data-dir="left">◀</button>
+    <button class="pad-btn" data-dir="down">▼</button>
+    <button class="pad-btn" data-dir="right">▶</button>
+  </div>
+  <button class="slash-btn" onclick="triggerSlash()">ฟันดาบ</button>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-card" id="modalContent"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.addEventListener('resize', () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; });
+
+const STAGES = [
+  { name: 'ฉาก 1/3: ป่าต้องมนต์', bgTop: '#0b221a', bgBot: '#133829', pathColor: '#5c4328', fogAlpha: 0.16, enemies: [{ type: 'orc', delay: 5 }] },
+  { name: 'ฉาก 2/3: ถ้ำผลึกเรืองแสง', bgTop: '#091926', bgBot: '#102c42', pathColor: '#3b4a5e', fogAlpha: 0.24, enemies: [{ type: 'ghost', delay: 6 }] },
+  { name: 'ฉาก 3/3: ซากปรักโบราณ', bgTop: '#1d1610', bgBot: '#332518', pathColor: '#6e583b', fogAlpha: 0.18, enemies: [{ type: 'golem', delay: 5 }, { type: 'ghost', delay: 11 }] }
+];
+
+const SKINS = {
+  explorer: { name: 'นักผจญภัยป่า', color: '#38bdf8' },
+  knight: { name: 'อัศวินแสง', color: '#facc15' },
+  ninja: { name: 'ไซเบอร์นินจา', color: '#c084fc' }
+};
+
+const state = {
+  stageIdx: 0,
+  coins: 50,
+  swordUnlocked: true,
+  swordActiveSec: 0,
+  swordCooldownSec: 0,
+  slashAnim: 0,
+  skin: 'explorer',
+  ownedSkins: ['explorer'],
+  wallet: null,
+  txHistory: [],
+  shake: 0,
+  elapsed: 0,
+  player: { x: 180, y: 260, speed: 190, r: 16 },
+  stars: [],
+  props: [],
+  enemies: [],
+  particles: []
+};
+
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if (e.key === ' ') triggerSlash(); });
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+document.querySelectorAll('.pad-btn').forEach(btn => {
+  const dir = btn.dataset.dir;
+  const setD = v => { keys[dir] = v; };
+  btn.addEventListener('pointerdown', () => setD(true));
+  btn.addEventListener('pointerup', () => setD(false));
+  btn.addEventListener('pointerleave', () => setD(false));
+});
+
+function addTx(label) {
+  state.txHistory.unshift(`${new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} - ${label}`);
+  if (state.txHistory.length > 8) state.txHistory.pop();
+}
+
+function loadStage(idx) {
+  state.stageIdx = idx % STAGES.length;
+  state.elapsed = 0;
+  state.player.x = 160;
+  state.player.y = H * 0.5;
+  state.stars = [];
+  state.props = [];
+  state.enemies = [];
+
+  const isMobile = W < 640;
+  const treeCount = isMobile ? 10 : 18;
+  for (let i = 0; i < treeCount; i++) {
+    const x = 140 + ((i * 197) % Math.max(700, W * 1.4));
+    const y = 90 + ((i * 131) % Math.max(420, H * 1.2));
+    const kind = i % 3 === 0 ? 'log' : i % 2 === 0 ? 'bush' : 'tree';
+    state.props.push({ x, y, kind, size: 22 + (i % 3) * 10 });
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const anchor = state.props[i % state.props.length];
+    state.stars.push({
+      x: anchor.x + (i % 2 === 0 ? 28 : -28),
+      y: anchor.y + 18,
+      collected: false,
+      vx: 0, vy: 0
+    });
+  }
+
+  STAGES[state.stageIdx].enemies.forEach(e => {
+    state.enemies.push({
+      type: e.type,
+      spawnAt: e.delay,
+      warned: false,
+      active: false,
+      x: W * 0.8 + Math.random() * 200,
+      y: 120 + Math.random() * (H - 240),
+      hp: e.type === 'golem' ? 3 : 2,
+      speed: e.type === 'ghost' ? 115 : e.type === 'golem' ? 75 : 95
+    });
+  });
+}
+
+function triggerSlash() {
+  if (!state.swordUnlocked) return;
+  if (state.swordActiveSec <= 0 && state.swordCooldownSec <= 0) {
+    state.swordActiveSec = 120;
+    addTx('เปิดใช้งานดาบแสง (120 วินาที)');
+  }
+  state.slashAnim = 0.25;
+  state.shake = Math.max(state.shake, 5);
+  state.enemies.forEach(en => {
+    if (!en.active) return;
+    const d = Math.hypot(en.x - state.player.x, en.y - state.player.y);
+    if (d < 85) {
+      en.hp -= 1;
+      en.x += (en.x - state.player.x) * 0.4;
+      en.y += (en.y - state.player.y) * 0.4;
+      spawnBurst(en.x, en.y, '#fde047', 10);
+      if (en.hp <= 0) {
+        en.active = false;
+        state.coins += 15;
+        addTx(`ปราบ ${en.type} ได้รับ 15 เหรียญ`);
+      }
+    }
+  });
+}
+
+function spawnBurst(x, y, color, count = 8) {
+  for (let i = 0; i < count && state.particles.length < 80; i++) {
+    const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    const spd = 40 + Math.random() * 90;
+    state.particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 0.45, color });
+  }
+}
+
+function scatterStars() {
+  let dropped = 0;
+  state.stars.forEach(s => {
+    if (s.collected && dropped < 2) {
+      s.collected = false;
+      s.x = state.player.x + (Math.random() - 0.5) * 30;
+      s.y = state.player.y + (Math.random() - 0.5) * 30;
+      const ang = Math.random() * Math.PI * 2;
+      s.vx = Math.cos(ang) * 130;
+      s.vy = Math.sin(ang) * 130;
+      dropped++;
+    }
+  });
+  if (dropped > 0) spawnBurst(state.player.x, state.player.y, '#f87171', 12);
+}
+
+function update(dt) {
+  state.elapsed += dt;
+  if (state.swordActiveSec > 0) state.swordActiveSec = Math.max(0, state.swordActiveSec - dt);
+  if (state.slashAnim > 0) state.slashAnim = Math.max(0, state.slashAnim - dt);
+  if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 25);
+
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup'] || keys['up']) dy -= 1;
+  if (keys['s'] || keys['arrowdown'] || keys['down']) dy += 1;
+  if (keys['a'] || keys['arrowleft'] || keys['left']) dx -= 1;
+  if (keys['d'] || keys['arrowright'] || keys['right']) dx += 1;
+  if (dx || dy) {
+    const len = Math.hypot(dx, dy);
+    state.player.x = Math.max(24, Math.min(W - 24, state.player.x + (dx / len) * state.player.speed * dt));
+    state.player.y = Math.max(24, Math.min(H - 24, state.player.y + (dy / len) * state.player.speed * dt));
+  }
+
+  const banner = document.getElementById('alertBanner');
+  let alertText = '';
+
+  state.enemies.forEach(en => {
+    if (!en.active && en.hp > 0) {
+      const timeLeft = en.spawnAt - state.elapsed;
+      if (timeLeft <= 3 && timeLeft > 0) {
+        en.warned = true;
+        alertText = `⚠️ คำเตือน: ${en.type.toUpperCase()} กำลังจะโผล่ใน ${timeLeft.toFixed(1)} วิ!`;
+      } else if (timeLeft <= 0) {
+        en.active = true;
+        spawnBurst(en.x, en.y, '#ef4444', 14);
+      }
+    } else if (en.active) {
+      const ang = Math.atan2(state.player.y - en.y, state.player.x - en.x);
+      en.x += Math.cos(ang) * en.speed * dt;
+      en.y += Math.sin(ang) * en.speed * dt;
+      if (Math.hypot(en.x - state.player.x, en.y - state.player.y) < state.player.r + 16) {
+        if (state.swordActiveSec > 0) {
+          en.hp -= 1;
+          en.x -= Math.cos(ang) * 45;
+          en.y -= Math.sin(ang) * 45;
+          state.shake = 6;
+          if (en.hp <= 0) { en.active = false; state.coins += 15; }
+        } else {
+          state.shake = 8;
+          scatterStars();
+          en.x -= Math.cos(ang) * 60;
+          en.y -= Math.sin(ang) * 60;
+        }
+      }
+    }
+  });
+  banner.style.display = alertText ? 'block' : 'none';
+  banner.textContent = alertText;
+
+  let collectedCount = 0;
+  state.stars.forEach(s => {
+    if (s.collected) { collectedCount++; return; }
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    s.vx *= 0.92; s.vy *= 0.92;
+    if (Math.hypot(s.x - state.player.x, s.y - state.player.y) < state.player.r + 14) {
+      s.collected = true;
+      collectedCount++;
+      state.coins += 10;
+      spawnBurst(s.x, s.y, '#fde047', 8);
+    }
+  });
+
+  if (collectedCount === state.stars.length && state.stars.length > 0) {
+    addTx(`ผ่าน ${STAGES[state.stageIdx].name}`);
+    loadStage(state.stageIdx + 1);
+  }
+
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const p = state.particles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+    if (p.life <= 0) state.particles.splice(i, 1);
+  }
+
+  document.getElementById('hudStage').textContent = STAGES[state.stageIdx].name;
+  document.getElementById('hudStars').textContent = `⭐ ดาว: ${collectedCount}/${state.stars.length} | 💰 ${state.coins}`;
+  document.getElementById('hudSword').textContent = state.swordActiveSec > 0
+    ? `⚔️ ดาบแสง: ${Math.ceil(state.swordActiveSec)}s` : '⚔️ ดาบแสง: พร้อม';
+  document.getElementById('hudWallet').textContent = state.wallet ? `👛 ${state.wallet}` : '👛 ยังไม่เชื่อมต่อ';
+}
+
+function draw() {
+  const st = STAGES[state.stageIdx];
+  ctx.save();
+  if (state.shake > 0) ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, st.bgTop);
+  grad.addColorStop(1, st.bgBot);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = st.pathColor;
+  ctx.lineWidth = 44;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(60, H * 0.5);
+  ctx.quadraticCurveTo(W * 0.5, H * 0.25, W - 70, H * 0.5);
+  ctx.stroke();
+
+  state.stars.forEach(s => {
+    if (s.collected) return;
+    const dist = Math.hypot(s.x - state.player.x, s.y - state.player.y);
+    if (dist < 160) {
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(state.player.x, state.player.y);
+      ctx.lineTo(s.x, s.y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, dist < 90 ? 10 : 7, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  state.props.forEach(pr => {
+    if (Math.hypot(pr.x - state.player.x, pr.y - state.player.y) > Math.max(W, H) * 0.85) return;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(pr.x, pr.y + pr.size * 0.45, pr.size * 0.8, pr.size * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (pr.kind === 'log') {
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(pr.x - pr.size, pr.y - 7, pr.size * 2, 14);
+    } else if (pr.kind === 'bush') {
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, pr.size * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#166534';
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y - 8, pr.size * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+
+  state.enemies.forEach(en => {
+    if (!en.active && en.warned && en.hp > 0) {
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(en.x, en.y, 24 + Math.sin(state.elapsed * 12) * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#fca5a5';
+      ctx.beginPath();
+      ctx.arc(en.x - 5, en.y, 3, 0, Math.PI * 2);
+      ctx.arc(en.x + 5, en.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (en.active) {
+      ctx.fillStyle = en.type === 'ghost' ? '#a5b4fc' : en.type === 'golem' ? '#9ca3af' : '#dc2626';
+      ctx.beginPath();
+      ctx.arc(en.x, en.y, 17, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+
+  ctx.fillStyle = SKINS[state.skin].color;
+  ctx.beginPath();
+  ctx.arc(state.player.x, state.player.y, state.player.r, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (state.swordActiveSec > 0) {
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(state.player.x, state.player.y, state.slashAnim > 0 ? 75 : 28, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  state.particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = Math.max(0, p.life * 2);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+
+  ctx.fillStyle = `rgba(187, 247, 208, ${st.fogAlpha})`;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+function openModal(type) {
+  const m = document.getElementById('modal');
+  const c = document.getElementById('modalContent');
+  m.style.display = 'flex';
+  if (type === 'shop') {
+    c.innerHTML = `<h3>🛒 ร้านค้า</h3>
+      <div class="row"><span>เติมพลังดาบแสง (120 วิ)</span><button onclick="buySword()">20 เหรียญ</button></div>
+      <div class="row"><span>สกินอัศวินแสง</span><button onclick="buySkin('knight', 40)">40 เหรียญ</button></div>
+      <div class="row"><span>สกินไซเบอร์นินจา</span><button onclick="buySkin('ninja', 60)">60 เหรียญ</button></div>
+      <br><button onclick="closeModal()">ปิด</button>`;
+  } else if (type === 'skin') {
+    c.innerHTML = `<h3>🎭 เลือกสกิน</h3>` + Object.keys(SKINS).map(k => {
+      const owned = state.ownedSkins.includes(k);
+      return `<div class="row"><span>${SKINS[k].name}</span><button onclick="equipSkin('${k}')">${owned ? (state.skin === k ? 'ใช้อยู่' : 'สวมใส่') : 'ยังไม่มี'}</button></div>`;
+    }).join('') + `<br><button onclick="closeModal()">ปิด</button>`;
+  } else {
+    c.innerHTML = `<h3>👛 กระเป๋า & ประวัติ</h3>
+      <p>สถานะ: ${state.wallet || 'ยังไม่ได้เชื่อมต่อ'}</p>
+      <button onclick="connectWallet()">เชื่อมต่อกระเป๋า KUB (จำลอง)</button>
+      <h4>ประวัติล่าสุด</h4>
+      <div>${state.txHistory.length ? state.txHistory.map(t => `<div style="font-size:12px;padding:3px 0;">${t}</div>`).join('') : '<div style="font-size:12px;">ยังไม่มีรายการ</div>'}</div>
+      <br><button onclick="closeModal()">ปิด</button>`;
+  }
+}
+
+function closeModal() { document.getElementById('modal').style.display = 'none'; }
+function buySword() { if (state.coins >= 20) { state.coins -= 20; state.swordActiveSec = 120; addTx('ซื้อดาบแสง 120 วิ'); openModal('shop'); } }
+function buySkin(k, price) {
+  if (state.ownedSkins.includes(k)) return equipSkin(k);
+  if (state.coins >= price) { state.coins -= price; state.ownedSkins.push(k); state.skin = k; addTx(`ซื้อสกิน ${SKINS[k].name}`); openModal('shop'); }
+}
+function equipSkin(k) { if (state.ownedSkins.includes(k)) { state.skin = k; openModal('skin'); } }
+function connectWallet() { state.wallet = '0xKUB...8A4F'; addTx('เชื่อมต่อกระเป๋าสำเร็จ'); openModal('wallet'); }
+
+let last = performance.now();
+loadStage(0);
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
